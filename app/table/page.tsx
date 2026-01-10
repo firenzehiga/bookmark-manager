@@ -119,7 +119,7 @@ export default function BookmarksTablePage() {
 						transition={{ duration: 0.6, ease: "easeOut" }}
 						className="text-center mb-8">
 						<h2 className="text-3xl font-bold text-white mb-2">
-							📊 Tabel Bookmark
+							Tabel Bookmark
 						</h2>
 						<p className="text-gray-400">
 							Kelola bookmark Anda dalam format tabel yang responsif
@@ -293,9 +293,8 @@ export default function BookmarksTablePage() {
 															key={bookmark.id}
 															className="border-b border-gray-700/50 hover:bg-gray-800/30 transition-colors"
 															style={{
-																animation: `fadeIn 0.3s ease-out ${
-																	index * 0.05
-																}s both`,
+																animation: `fadeIn 0.3s ease-out ${index * 0.05
+																	}s both`,
 															}}>
 															{/* Title & Description */}
 															<td className="p-4">
