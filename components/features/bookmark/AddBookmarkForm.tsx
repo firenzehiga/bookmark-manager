@@ -23,6 +23,7 @@ export function AddBookmarkForm({ onSuccess }: { onSuccess?: () => void }) {
 		url: "",
 		description: "",
 		tags: [],
+		is_public: false,
 	});
 	const [isPublic, setIsPublic] = useState(false);
 	const [isLoading, setIsLoading] = useState(false);
@@ -69,7 +70,7 @@ export function AddBookmarkForm({ onSuccess }: { onSuccess?: () => void }) {
 			}
 
 			toast.success("🎉 Bookmark berhasil ditambahkan!");
-			setFormData({ title: "", url: "", description: "", tags: [] });
+			setFormData({ title: "", url: "", description: "", tags: [], is_public: false });
 			setIsPublic(false);
 
 			// Trigger success callback dan refresh

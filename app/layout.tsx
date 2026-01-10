@@ -16,6 +16,29 @@ const geistMono = Geist_Mono({
 	subsets: ["latin"],
 });
 
+export const metadata = {
+	metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'),
+	title: {
+		default: 'Bookmark Manager',
+		template: '%s | Bookmark Manager',
+	},
+	description: 'Kelola semua bookmark Anda dengan mudah dan terorganisir',
+	openGraph: {
+		type: 'website',
+		locale: 'id_ID',
+		url: '/',
+		siteName: 'Bookmark Manager',
+		title: 'Bookmark Manager',
+		description: 'Kelola semua bookmark Anda dengan mudah dan terorganisir',
+	},
+	twitter: {
+		card: 'summary_large_image',
+		title: 'Bookmark Manager',
+		description: 'Kelola semua bookmark Anda dengan mudah dan terorganisir',
+	},
+};
+
+
 export default function RootLayout({
 	children,
 }: Readonly<{
