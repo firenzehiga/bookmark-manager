@@ -13,10 +13,11 @@ interface AuthContextType {
 	signUp: (
 		email: string,
 		password: string
-	) => Promise<{ needsVerification: boolean }>;
+	) => Promise<{ needsVerification: boolean; error?: string }>;
 	signIn: (email: string, password: string) => Promise<void>;
 	signInWithGoogle: () => Promise<void>;
 	signOut: () => Promise<void>;
+	resendConfirmationEmail: (email: string) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -36,7 +37,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 				const {
 					data: { session },
 				} = await supabase.auth.getSession();
-				
+
 				if (session) {
 					setUser(session.user);
 					hasInitialized.current = true;
@@ -91,7 +92,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 				lastAuthEvent.current = event;
 				authEventTime.current = now;
 			}
-			
+
 			// Set loading to false after auth events
 			if (event === "SIGNED_IN" || event === "SIGNED_OUT") {
 				setTimeout(() => {
@@ -103,21 +104,30 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 		return () => subscription.unsubscribe();
 	}, []);
 
+
 	const signUp = async (email: string, password: string) => {
 		const { data, error } = await supabase.auth.signUp({
 			email,
 			password,
 			options: {
-				emailRedirectTo: `${
-					process.env.NODE_ENV === "production"
-						? "https://bookmark-manager-neon.vercel.app"
-						: window.location.origin
-				}/auth/callback`,
+				emailRedirectTo: `${process.env.NODE_ENV === "production"
+					? "https://bookmark-manager-neon.vercel.app"
+					: window.location.origin
+					}/auth/callback`,
 			},
 		});
 
 		if (error) {
 			console.error("Sign up error:", error);
+
+			// Check if user exists but is not confirmed
+			if (error.message.includes("User already registered")) {
+				return {
+					needsVerification: true,
+					error: "user_already_exists"
+				};
+			}
+
 			throw error;
 		}
 
@@ -128,6 +138,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
 		return { needsVerification: false };
 	};
+
 
 	const signIn = async (email: string, password: string) => {
 		const { error } = await supabase.auth.signInWithPassword({
@@ -145,7 +156,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 		try {
 			// Gunakan URL lengkap untuk redirect
 			const redirectTo = `${window.location.origin}/auth/callback`;
-			
+
 			const { error } = await supabase.auth.signInWithOAuth({
 				provider: "google",
 				options: {
@@ -159,7 +170,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 				console.error("Google sign in error:", error);
 				throw error;
 			}
-			
+
 			// Jika berhasil, pengguna akan diarahkan ke halaman Google untuk login
 			// Setelah login, mereka akan diarahkan kembali ke /auth/callback
 			return;
@@ -169,11 +180,29 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 		}
 	};
 
+	const resendConfirmationEmail = async (email: string) => {
+		const { error } = await supabase.auth.resend({
+			type: 'signup',
+			email: email,
+			options: {
+				emailRedirectTo: `${process.env.NODE_ENV === "production"
+					? "https://bookmark-manager-neon.vercel.app"
+					: window.location.origin
+					}/auth/callback`,
+			},
+		});
+
+		if (error) {
+			console.error("Resend confirmation error:", error);
+			throw error;
+		}
+	};
+
 	const signOut = async () => {
 		try {
 			// Clear user state immediately for better UX
 			setUser(null);
-			
+
 			// Clear cached data
 			if (typeof window !== "undefined") {
 				localStorage.removeItem("supabase.auth.token");
@@ -204,6 +233,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 				signIn,
 				signInWithGoogle,
 				signOut,
+				resendConfirmationEmail,
 			}}>
 			{children}
 		</AuthContext.Provider>

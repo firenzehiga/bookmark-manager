@@ -1,5 +1,7 @@
 "use client";
 import React from "react";
+import { useAuth } from "@/contexts/AuthContext";
+import toast from "react-hot-toast";
 
 type Size = "sm" | "md" | "lg";
 type Variant = "default" | "outline";
@@ -27,8 +29,24 @@ export default function GoogleSignButton({
 	disabled = false,
 	className = "",
 }: Props) {
+	const { signInWithGoogle } = useAuth();
+
+	const handleClick = async (e: React.MouseEvent<HTMLButtonElement>) => {
+		if (onClick) {
+			await onClick(e);
+		} else {
+			// Default: Sign in with Google
+			try {
+				await signInWithGoogle();
+			} catch (error) {
+				console.error("Google sign in error:", error);
+				toast.error("❌ Gagal login dengan Google");
+			}
+		}
+	};
+
 	const sizeClasses = sizes[size] ?? sizes.md;
-	const base = `inline-flex items-center justify-center rounded-md font-medium shadow-sm focus:outline-none focus:ring-2 focus:ring-offset-1 disabled:opacity-50 disabled:cursor-not-allowed ${sizeClasses}`;
+	const base = `w-full inline-flex items-center justify-center rounded-md font-medium shadow-sm focus:outline-none focus:ring-2 focus:ring-offset-1 disabled:opacity-50 disabled:cursor-not-allowed ${sizeClasses}`;
 	const variantClasses =
 		variant === "outline"
 			? "bg-white border border-gray-300 hover:bg-gray-50 text-[#3c4043]"
@@ -37,7 +55,7 @@ export default function GoogleSignButton({
 	return (
 		<button
 			type="button"
-			onClick={onClick}
+			onClick={handleClick}
 			disabled={disabled}
 			aria-label={label}
 			className={`${base} ${variantClasses} ${className}`}>
