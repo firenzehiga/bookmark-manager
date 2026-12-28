@@ -1,54 +1,95 @@
-import { cookies } from 'next/headers';
-import { NextResponse } from 'next/server';
-import { createServerClient, type CookieOptions } from '@supabase/ssr';
+import { cookies } from "next/headers";
+import { NextResponse } from "next/server";
+import { createServerClient } from "@supabase/ssr";
 
 export async function GET(request: Request) {
-    const requestUrl = new URL(request.url);
-    const code = requestUrl.searchParams.get('code');
-    const token_hash = requestUrl.searchParams.get('token_hash');
-    const type = requestUrl.searchParams.get('type');
-    const next = requestUrl.searchParams.get('next') ?? '/bookmarks';
+	const { searchParams, origin } = new URL(request.url);
+	const code = searchParams.get("code");
+	const token_hash = searchParams.get("token_hash");
+	const type = searchParams.get("type");
+	const oauthError =
+		searchParams.get("error_description") || searchParams.get("error");
+	const next = searchParams.get("next") ?? "/bookmarks";
+	const safeNext = next.startsWith("/") ? next : "/bookmarks";
 
-    const cookieStore = await cookies();
+	if (oauthError) {
+		console.error("[Auth Callback] OAuth error:", oauthError);
+		return NextResponse.redirect(
+			`${origin}/?error=${encodeURIComponent(oauthError)}`
+		);
+	}
 
-    const supabase = createServerClient(
-        process.env.NEXT_PUBLIC_SUPABASE_URL!,
-        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-        {
-            cookies: {
-                get(name: string) {
-                    return cookieStore.get(name)?.value;
-                },
-                set(name: string, value: string, options: CookieOptions) {
-                    cookieStore.set({ name, value, ...options });
-                },
-                remove(name: string, options: CookieOptions) {
-                    cookieStore.set({ name, value: '', ...options });
-                },
-            },
-        }
-    );
+	const cookieStore = await cookies();
+	const pendingCookies: Array<{
+		name: string;
+		value: string;
+		options?: Parameters<typeof cookieStore.set>[2];
+	}> = [];
 
-    if (code) {
-        // Handle OAuth callback (Google Sign-In)
-        const { error } = await supabase.auth.exchangeCodeForSession(code);
-        if (!error) {
-            return NextResponse.redirect(new URL(next, request.url));
-        }
-    }
+	const supabase = createServerClient(
+		process.env.NEXT_PUBLIC_SUPABASE_URL!,
+		process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+		{
+			cookies: {
+				getAll() {
+					return cookieStore.getAll();
+				},
+				setAll(cookiesToSet) {
+					cookiesToSet.forEach(({ name, value, options }) => {
+						cookieStore.set(name, value, options);
+						pendingCookies.push({ name, value, options });
+					});
+				},
+			},
+		}
+	);
 
-    if (token_hash && type) {
-        // Handle Magic Link OTP verification
-        const { error } = await supabase.auth.verifyOtp({
-            type: type as any,
-            token_hash,
-        });
+	const redirectWithCookies = (targetPath: string) => {
+		const forwardedHost = request.headers.get("x-forwarded-host");
+		const isLocalEnv = process.env.NODE_ENV === "development";
+		const baseUrl =
+			!isLocalEnv && forwardedHost ? `https://${forwardedHost}` : origin;
+		const response = NextResponse.redirect(`${baseUrl}${targetPath}`);
+		pendingCookies.forEach(({ name, value, options }) => {
+			response.cookies.set(name, value, options);
+		});
+		return response;
+	};
 
-        if (!error) {
-            return NextResponse.redirect(new URL(next, request.url));
-        }
-    }
+	if (code) {
+		const { error } = await supabase.auth.exchangeCodeForSession(code);
+		if (!error) {
+			return redirectWithCookies(safeNext);
+		}
+		console.error(
+			"[Auth Callback] exchangeCodeForSession error:",
+			error.message
+		);
+		return NextResponse.redirect(
+			`${origin}/?error=${encodeURIComponent(error.message)}`
+		);
+	}
 
-    // Redirect to home on error or missing params
-    return NextResponse.redirect(new URL('/?error=auth_failed', request.url));
+	if (token_hash && type) {
+		const { error } = await supabase.auth.verifyOtp({
+			type: type as
+				| "signup"
+				| "magiclink"
+				| "recovery"
+				| "invite"
+				| "email_change"
+				| "email",
+			token_hash,
+		});
+		if (!error) {
+			return redirectWithCookies(safeNext);
+		}
+		console.error("[Auth Callback] verifyOtp error:", error.message);
+		return NextResponse.redirect(
+			`${origin}/?error=${encodeURIComponent(error.message)}`
+		);
+	}
+
+	console.error("[Auth Callback] Missing code/token_hash parameter");
+	return NextResponse.redirect(`${origin}/?error=auth_failed`);
 }

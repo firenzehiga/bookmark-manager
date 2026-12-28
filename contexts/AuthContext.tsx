@@ -5,7 +5,6 @@ import { User } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabaseClient";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
-// import Swal from "sweetalert2";
 
 interface AuthContextType {
 	user: User | null;
@@ -31,77 +30,62 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 	const authEventTime = useRef<number>(0);
 
 	useEffect(() => {
-		// Get initial session with aggressive persistence
+		let mounted = true;
+
 		const getSession = async () => {
 			try {
 				const {
 					data: { session },
 				} = await supabase.auth.getSession();
 
-				if (session) {
-					setUser(session.user);
-					hasInitialized.current = true;
-				} else {
-					// Try to refresh token if no active session
-					const { data: { session: refreshedSession } } = await supabase.auth.refreshSession();
-					if (refreshedSession) {
-						setUser(refreshedSession.user);
-					} else {
-						setUser(null);
-					}
+				if (mounted) {
+					setUser(session?.user ?? null);
 				}
 			} catch (error) {
 				console.error("Error getting session:", error);
 			} finally {
-				// Set loading to false after a short delay to ensure smooth transitions
-				setTimeout(() => {
+				if (mounted) {
 					setLoading(false);
 					hasInitialized.current = true;
-				}, 300);
+				}
 			}
 		};
 
 		getSession();
 
-		// Listen for auth changes
 		const {
 			data: { subscription },
-		} = supabase.auth.onAuthStateChange(async (event, session) => {
-			console.log("Auth event:", event, "Initialized:", hasInitialized.current);
+		} = supabase.auth.onAuthStateChange((event, session) => {
+			if (!mounted) return;
 
 			const now = Date.now();
 			const timeSinceLastEvent = now - authEventTime.current;
 
 			setUser(session?.user ?? null);
+			setLoading(false);
 
-			// Only show toasts for genuine auth events
 			if (
 				hasInitialized.current &&
 				event !== lastAuthEvent.current &&
 				timeSinceLastEvent > 1000 &&
-				event !== "TOKEN_REFRESHED" // Ignore automatic token refresh
+				event !== "TOKEN_REFRESHED" &&
+				event !== "INITIAL_SESSION"
 			) {
-				// Debounce 1 second
-
 				if (event === "SIGNED_IN") {
-					toast.success("👋 Selamat datang!", { position: "top-left" });
+					toast.success("Selamat datang kembali!", { position: "top-left" });
 				} else if (event === "SIGNED_OUT") {
-					toast.success("👋 Sampai jumpa!", { position: "top-left" });
+					toast.success("Berhasil keluar akun", { position: "top-left" });
 				}
 
 				lastAuthEvent.current = event;
 				authEventTime.current = now;
 			}
-
-			// Set loading to false after auth events
-			if (event === "SIGNED_IN" || event === "SIGNED_OUT") {
-				setTimeout(() => {
-					setLoading(false);
-				}, 300);
-			}
 		});
 
-		return () => subscription.unsubscribe();
+		return () => {
+			mounted = false;
+			subscription.unsubscribe();
+		};
 	}, []);
 
 

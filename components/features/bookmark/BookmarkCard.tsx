@@ -1,20 +1,23 @@
 "use client";
 
-import { motion } from "framer-motion";
-import { createPortal } from "react-dom";
-import { Bookmark, BOOKMARK_CATEGORIES } from "@/types/bookmark";
-import {
-	ArrowTopRightOnSquareIcon,
-	TrashIcon,
-	ClockIcon,
-	EyeIcon,
-	XMarkIcon,
-} from "@heroicons/react/24/outline";
 import { useState, useEffect } from "react";
-import { useAuth } from "@/contexts/AuthContext";
+import { createPortal } from "react-dom";
+import { motion } from "framer-motion";
 import toast from "react-hot-toast";
-import EditBookmarkModal from "./EditBookmarkModal";
+import {
+	Globe,
+	Lock,
+	ExternalLink,
+	Eye,
+	Pencil,
+	Trash2,
+	X,
+} from "lucide-react";
+import { Bookmark } from "@/types/bookmark";
+import { useAuth } from "@/contexts/AuthContext";
 import { useUpdateBookmark } from "@/hooks/useBookmarks";
+import { CategoryBadge, VisibilityBadge } from "@/components/ui/NeubrutalUI";
+import EditBookmarkModal from "./EditBookmarkModal";
 
 interface BookmarkCardProps {
 	bookmark: Bookmark;
@@ -24,13 +27,10 @@ interface BookmarkCardProps {
 
 export function BookmarkCard({ bookmark, onDelete, index }: BookmarkCardProps) {
 	const { user } = useAuth();
-	// removed favorites feature: isLiked state removed
 	const [showPreview, setShowPreview] = useState(false);
-	const [showMenu, setShowMenu] = useState<boolean>(false);
 	const [showEdit, setShowEdit] = useState(false);
 	const update = useUpdateBookmark();
 
-	// Close this card's edit modal when another card opens its edit modal
 	useEffect(() => {
 		const handler = (e: Event) => {
 			try {
@@ -45,8 +45,6 @@ export function BookmarkCard({ bookmark, onDelete, index }: BookmarkCardProps) {
 			window.removeEventListener("bm:open-edit", handler as EventListener);
 	}, [bookmark.id]);
 
-	// favorites removed: no local favorite state
-
 	const formatDate = (dateString: string) => {
 		const date = new Date(dateString);
 		return date.toLocaleDateString("id-ID", {
@@ -54,23 +52,6 @@ export function BookmarkCard({ bookmark, onDelete, index }: BookmarkCardProps) {
 			month: "short",
 			year: "numeric",
 		});
-	};
-
-	const handleVisit = () => {
-		window.open(bookmark.url, "_blank", "noopener,noreferrer");
-	};
-
-	const handleDelete = () => {
-		// Check if user owns this bookmark
-		if (!user || bookmark.user_id !== user.id) {
-			toast.error("❌ Anda tidak memiliki akses untuk menghapus bookmark ini");
-			return;
-		}
-
-		const confirmDelete = window.confirm("Yakin ingin menghapus bookmark ini?");
-		if (confirmDelete) {
-			onDelete(bookmark.id);
-		}
 	};
 
 	const getDomainFromUrl = (url: string) => {
@@ -81,241 +62,197 @@ export function BookmarkCard({ bookmark, onDelete, index }: BookmarkCardProps) {
 		}
 	};
 
-	const getCategoryInfo = (tagId: string) => {
-		return BOOKMARK_CATEGORIES.find((cat) => cat.id === tagId);
+	const handleDelete = () => {
+		if (!user || bookmark.user_id !== user.id) {
+			toast.error("Anda tidak memiliki akses untuk menghapus bookmark ini");
+			return;
+		}
+		if (window.confirm("Yakin ingin menghapus bookmark ini?")) {
+			onDelete(bookmark.id);
+		}
+	};
+
+	const handleToggleVisibility = async () => {
+		if (!user || bookmark.user_id !== user.id) {
+			toast.error("Anda tidak memiliki akses untuk mengubah visibilitas");
+			return;
+		}
+		try {
+			await update.mutateAsync({
+				id: bookmark.id,
+				updates: { is_public: !Boolean(bookmark.is_public) },
+			});
+		} catch {
+			// Toast handled in hook
+		}
+	};
+
+	const handleOpenEdit = () => {
+		const ev = new CustomEvent("bm:open-edit", { detail: bookmark.id });
+		window.dispatchEvent(ev);
+		setShowEdit(true);
 	};
 
 	return (
-		<motion.div
-			initial={{ opacity: 0, y: 30 }}
+		<motion.article
+			initial={{ opacity: 0, y: 14 }}
 			animate={{ opacity: 1, y: 0 }}
-			transition={{ delay: index * 0.1 }}
-			whileHover={{ y: -5, transition: { duration: 0.2 } }}
-			className="group glass-dark rounded-2xl p-6 border border-gray-700/50 hover:border-indigo-400/50 transition-all duration-300 hover:shadow-2xl hover:shadow-indigo-500/10">
-			{/* Header */}
-			<div className="flex items-start justify-between mb-4">
-				<div className="flex-1 min-w-0 pr-4">
-					<motion.h3
-						className="text-xl font-bold text-white mb-2 line-clamp-2 group-hover:text-indigo-300 transition-colors"
-						whileHover={{ scale: 1.01 }}>
-						{bookmark.title}
-						{/* Visibility badge */}
-						<span
-							className={`ml-3 inline-flex items-center px-2 py-0.5 text-xs font-medium rounded-full ${
-								bookmark.is_public
-									? "bg-green-600 text-white"
-									: "bg-gray-700 text-gray-200"
-							}`}>
-							{bookmark.is_public ? "Public" : "Private"}
-						</span>
-					</motion.h3>
-
-					<div className="flex items-center gap-2 text-sm text-gray-400 mb-3">
-						<span className="flex items-center gap-1 flex-shrink-0">
-							<ClockIcon className="w-4 h-4" />
-							{formatDate(bookmark.created_at)}
-						</span>
-						<span className="flex-shrink-0">•</span>
-						<span className="truncate min-w-0">
-							{getDomainFromUrl(bookmark.url)}
-						</span>
-					</div>
+			transition={{ duration: 0.24, delay: Math.min(index * 0.04, 0.24) }}
+			className="nb-card nb-card-hover p-5 flex flex-col h-full">
+			{/* Top Metadata Row */}
+			<div className="flex items-center justify-between gap-2 mb-3">
+				<div className="flex items-center gap-1.5 min-w-0 text-nb-fg-muted">
+					<Globe className="w-3.5 h-3.5 shrink-0" />
+					<span className="font-mono text-xs truncate">
+						{getDomainFromUrl(bookmark.url)}
+					</span>
 				</div>
-
-				{/* Compact action menu */}
-				<div className="relative flex-shrink-0">
-					<button
-						onClick={() => setShowMenu((s) => !s)}
-						className="p-2 rounded-full text-gray-300 hover:text-white hover:bg-gray-800/60 transition-colors"
-						title="Actions">
-						{/* three-dot vertical icon */}
-						<span className="inline-block w-1.5 h-1.5 bg-current rounded-full" />
-						<span className="inline-block w-1.5 h-1.5 bg-current rounded-full mx-0.5" />
-						<span className="inline-block w-1.5 h-1.5 bg-current rounded-full" />
-					</button>
-
-					{showMenu && (
-						<div className="absolute right-0 mt-2 w-48 bg-gray-900 border border-gray-700 rounded-lg shadow-lg z-50 overflow-hidden">
-							{/* Favorite removed */}
-
-							<button
-								className="w-full text-left px-3 py-2 text-sm text-gray-200 hover:bg-gray-800 flex items-center gap-2"
-								onClick={() => {
-									// notify other cards to close their edit modal first
-									const ev = new CustomEvent("bm:open-edit", {
-										detail: bookmark.id,
-									});
-									window.dispatchEvent(ev);
-									setShowEdit(true);
-									setShowMenu(false);
-								}}>
-								<ClockIcon className="w-4 h-4 text-gray-400" />
-								<span>Edit</span>
-							</button>
-
-							<button
-								className="w-full text-left px-3 py-2 text-sm text-gray-200 hover:bg-gray-800 flex items-center gap-2"
-								onClick={async () => {
-									if (!user || bookmark.user_id !== user.id) {
-										toast.error("Tidak punya akses");
-										setShowMenu(false);
-										return;
-									}
-									try {
-										await update.mutateAsync({
-											id: bookmark.id,
-											updates: { is_public: !Boolean(bookmark.is_public) },
-										});
-										const nowPublic = !Boolean(bookmark.is_public);
-										toast.success(nowPublic ? "Now Public" : "Now Private");
-									} catch (err) {
-										console.error("Update toggle error:", err);
-										const msg =
-											(err as any)?.message ||
-											(err as any)?.error ||
-											JSON.stringify(err);
-										toast.error(`Gagal memperbarui visibility: ${msg}`);
-									}
-									setShowMenu(false);
-								}}>
-								<EyeIcon className="w-4 h-4 text-gray-400" />
-								<span>{bookmark.is_public ? "Set Private" : "Set Public"}</span>
-							</button>
-
-							<button
-								className="w-full text-left px-3 py-2 text-sm text-gray-200 hover:bg-gray-800 flex items-center gap-2"
-								onClick={() => {
-									setShowPreview(true);
-									setShowMenu(false);
-								}}>
-								<EyeIcon className="w-4 h-4 text-gray-400" />
-								<span>Preview</span>
-							</button>
-
-							<button
-								className="w-full text-left px-3 py-2 text-sm text-gray-200 hover:bg-gray-800 flex items-center gap-2"
-								onClick={() => {
-									handleVisit();
-									setShowMenu(false);
-								}}>
-								<ArrowTopRightOnSquareIcon className="w-4 h-4 text-gray-400" />
-								<span>Open</span>
-							</button>
-
-							<button
-								className="w-full text-left px-3 py-2 text-sm text-red-400 hover:bg-red-800/20 flex items-center gap-2"
-								onClick={() => {
-									handleDelete();
-									setShowMenu(false);
-								}}>
-								<TrashIcon className="w-4 h-4" />
-								<span>Delete</span>
-							</button>
-						</div>
-					)}
-				</div>
+				<VisibilityBadge isPublic={Boolean(bookmark.is_public)} />
 			</div>
 
+			{/* Title */}
+			<h3 className="font-heading text-lg font-extrabold text-nb-fg leading-snug line-clamp-2 mb-2">
+				<a
+					href={bookmark.url}
+					target="_blank"
+					rel="noopener noreferrer"
+					className="hover:underline decoration-2 underline-offset-4">
+					{bookmark.title}
+				</a>
+			</h3>
+
 			{/* Description */}
-			{bookmark.description && (
-				<p className="text-gray-300 text-sm leading-relaxed mb-4 line-clamp-3">
+			{bookmark.description ? (
+				<p className="text-sm text-nb-fg-muted leading-relaxed line-clamp-3 mb-4">
 					{bookmark.description}
+				</p>
+			) : (
+				<p className="font-mono text-xs text-nb-fg-muted truncate mb-4">
+					{bookmark.url}
 				</p>
 			)}
 
-			{/* URL */}
-			<motion.a
-				href={bookmark.url}
-				target="_blank"
-				rel="noopener noreferrer"
-				whileHover={{ scale: 1.01 }}
-				className="inline-flex items-center gap-2 text-indigo-400 hover:text-indigo-300 text-sm mb-4 transition-colors group/link w-full">
-				<span className="truncate flex-1 min-w-0">{bookmark.url}</span>
-				<ArrowTopRightOnSquareIcon className="w-4 h-4 opacity-0 group-hover/link:opacity-100 transition-opacity flex-shrink-0" />
-			</motion.a>
-
-			{/* Tags */}
+			{/* Category Tags */}
 			{bookmark.tags && bookmark.tags.length > 0 && (
-				<div className="flex flex-wrap gap-2">
-					{bookmark.tags.slice(0, 3).map((tagId, tagIndex) => {
-						const categoryInfo = getCategoryInfo(tagId);
-						return categoryInfo ? (
-							<motion.span
-								key={tagId}
-								initial={{ opacity: 0, scale: 0.8 }}
-								animate={{ opacity: 1, scale: 1 }}
-								transition={{ delay: index * 0.1 + tagIndex * 0.05 }}
-								className="inline-flex items-center gap-1 px-2 py-1 bg-gradient-to-r from-indigo-500/20 to-purple-500/20 text-indigo-300 rounded-full text-xs border border-indigo-400/30 backdrop-blur-sm flex-shrink-0">
-								<span className="text-xs">{categoryInfo.icon}</span>
-								<span className="font-medium text-xs truncate max-w-20">
-									{categoryInfo.label}
-								</span>
-							</motion.span>
-						) : (
-							<span
-								key={tagId}
-								className="inline-flex items-center px-2 py-1 bg-gray-700/50 text-gray-400 rounded-full text-xs border border-gray-600 flex-shrink-0">
-								<span className="truncate max-w-16">#{tagId}</span>
-							</span>
-						);
-					})}
+				<div className="flex flex-wrap gap-1.5 mb-4">
+					{bookmark.tags.slice(0, 3).map((tagId) => (
+						<CategoryBadge key={tagId} tagId={tagId} size="xs" />
+					))}
 					{bookmark.tags.length > 3 && (
-						<span className="inline-flex items-center px-2 py-1 bg-gray-700/30 text-gray-500 rounded-full text-xs border border-gray-600 flex-shrink-0">
-							+{bookmark.tags.length - 3} lagi
+						<span className="inline-flex items-center px-2.5 py-0.5 rounded-full border-2 border-nb-border bg-nb-surface-mid font-mono text-[11px] font-bold text-nb-fg">
+							+{bookmark.tags.length - 3}
 						</span>
 					)}
 				</div>
 			)}
 
-			{/* Hover Effect Overlay */}
-			<div className="absolute inset-0 rounded-2xl bg-gradient-to-r from-indigo-500/5 to-purple-500/5 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none" />
+			{/* Bottom Action Bar */}
+			<div className="mt-auto pt-3.5 border-t-2 border-nb-border/15 flex items-center justify-between gap-2">
+				<div className="flex items-center gap-2.5 min-w-0">
+					<a
+						href={bookmark.url}
+						target="_blank"
+						rel="noopener noreferrer"
+						className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border-2 border-nb-border bg-nb-secondary text-nb-on-secondary font-heading text-xs font-bold nb-shadow-sm nb-press-sm shrink-0">
+						<ExternalLink className="w-3.5 h-3.5" />
+						<span>Visit</span>
+					</a>
+					<span className="font-mono text-[11px] text-nb-fg-muted truncate tabular-nums-mono">
+						{formatDate(bookmark.created_at)}
+					</span>
+				</div>
 
-			{/* Preview Modal (portalized) */}
+				<div className="flex items-center gap-1.5 shrink-0">
+					<button
+						type="button"
+						onClick={() => setShowPreview(true)}
+						title="Preview Website"
+						aria-label="Preview Website"
+						className="w-8 h-8 inline-flex items-center justify-center rounded-lg border-2 border-nb-border bg-nb-surface text-nb-fg nb-shadow-sm nb-press-sm cursor-pointer">
+						<Eye className="w-3.5 h-3.5" />
+					</button>
+					<button
+						type="button"
+						onClick={handleToggleVisibility}
+						disabled={update.isPending}
+						title={bookmark.is_public ? "Ubah ke Private" : "Ubah ke Public"}
+						aria-label={
+							bookmark.is_public ? "Ubah ke Private" : "Ubah ke Public"
+						}
+						className="w-8 h-8 inline-flex items-center justify-center rounded-lg border-2 border-nb-border bg-nb-surface text-nb-fg nb-shadow-sm nb-press-sm cursor-pointer disabled:opacity-45">
+						{bookmark.is_public ? (
+							<Lock className="w-3.5 h-3.5" />
+						) : (
+							<Globe className="w-3.5 h-3.5" />
+						)}
+					</button>
+					<button
+						type="button"
+						onClick={handleOpenEdit}
+						title="Edit Bookmark"
+						aria-label="Edit Bookmark"
+						className="w-8 h-8 inline-flex items-center justify-center rounded-lg border-2 border-nb-border bg-nb-surface text-nb-fg nb-shadow-sm nb-press-sm cursor-pointer">
+						<Pencil className="w-3.5 h-3.5" />
+					</button>
+					<button
+						type="button"
+						onClick={handleDelete}
+						title="Hapus Bookmark"
+						aria-label="Hapus Bookmark"
+						className="w-8 h-8 inline-flex items-center justify-center rounded-lg border-2 border-nb-border bg-nb-surface text-nb-error hover:bg-nb-error hover:text-nb-on-error nb-shadow-sm nb-press-sm cursor-pointer transition-colors">
+						<Trash2 className="w-3.5 h-3.5" />
+					</button>
+				</div>
+			</div>
+
+			{/* Preview Modal */}
 			{showPreview && typeof document !== "undefined"
 				? createPortal(
-						<div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4">
-							<motion.div
-								initial={{ opacity: 0, scale: 0.9 }}
-								animate={{ opacity: 1, scale: 1 }}
-								exit={{ opacity: 0, scale: 0.9 }}
-								className="bg-gray-900 rounded-2xl border border-gray-700 w-full max-w-4xl max-h-[90vh] overflow-hidden">
-								<div className="flex items-center justify-between p-4 border-b border-gray-700">
-									<div className="flex-1 min-w-0">
-										<h3 className="text-lg font-semibold text-white truncate">
+						<div
+							className="fixed inset-0 bg-black/75 flex items-center justify-center z-50 p-4"
+							onClick={() => setShowPreview(false)}>
+							<div
+								onClick={(e) => e.stopPropagation()}
+								className="nb-modal w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden">
+								<div className="flex items-center justify-between gap-3 px-5 py-4 bg-nb-primary border-b-2 border-nb-border">
+									<div className="min-w-0 text-nb-ink">
+										<h3 className="font-heading text-base font-extrabold truncate">
 											{bookmark.title}
 										</h3>
-										<p className="text-sm text-gray-400 truncate">
+										<p className="font-mono text-xs truncate opacity-80">
 											{bookmark.url}
 										</p>
 									</div>
 									<button
+										type="button"
 										onClick={() => setShowPreview(false)}
-										className="p-2 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition-all flex-shrink-0 ml-4">
-										<XMarkIcon className="w-5 h-5" />
+										aria-label="Tutup"
+										className="w-8 h-8 inline-flex items-center justify-center rounded-full border-2 border-nb-border bg-nb-surface text-nb-fg nb-shadow-sm nb-press-sm cursor-pointer shrink-0">
+										<X className="w-4 h-4" />
 									</button>
 								</div>
-								<div className="p-4">
-									<div className="mb-3 flex items-center gap-2 justify-between">
-										<span className="text-sm text-gray-400 truncate flex-1">
+								<div className="p-5 space-y-3 overflow-y-auto">
+									<div className="flex items-center justify-between gap-2 text-xs">
+										<span className="font-mono text-nb-fg-muted truncate">
 											Preview: {bookmark.url}
 										</span>
 										<a
 											href={bookmark.url}
 											target="_blank"
 											rel="noopener noreferrer"
-											className="text-indigo-400 hover:text-indigo-300 text-sm flex items-center gap-1 flex-shrink-0">
-											<ArrowTopRightOnSquareIcon className="w-4 h-4" />
-											Buka di tab baru
+											className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border-2 border-nb-border bg-nb-secondary text-nb-on-secondary font-heading font-bold nb-shadow-sm shrink-0">
+											<ExternalLink className="w-3.5 h-3.5" />
+											<span>Buka Tab Baru</span>
 										</a>
 									</div>
 									<iframe
 										src={bookmark.url}
-										className="w-full h-96 rounded-lg border border-gray-600"
+										className="w-full h-[26rem] rounded-xl border-2 border-nb-border bg-white"
 										title={`Preview: ${bookmark.title}`}
 										sandbox="allow-scripts allow-same-origin"
 									/>
 								</div>
-							</motion.div>
+							</div>
 						</div>,
 						document.body
 				  )
@@ -330,6 +267,6 @@ export function BookmarkCard({ bookmark, onDelete, index }: BookmarkCardProps) {
 					onSaved={() => setShowEdit(false)}
 				/>
 			)}
-		</motion.div>
+		</motion.article>
 	);
 }

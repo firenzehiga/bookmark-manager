@@ -137,11 +137,11 @@ export function useCreateBookmark() {
       );
       
       // Show success toast
-      toast.success('🔖 Bookmark berhasil ditambahkan!');
+      toast.success('Bookmark berhasil ditambahkan');
     },
     onError: (error) => {
       console.error('Error creating bookmark:', error);
-      toast.error('❌ Gagal menambahkan bookmark');
+      toast.error('Gagal menambahkan bookmark');
     },
   });
 }
@@ -176,10 +176,10 @@ export function useDeleteBookmark() {
       if (context?.previousBookmarks) {
         queryClient.setQueryData(bookmarkKeys.list(user?.id || ''), context.previousBookmarks);
       }
-      toast.error('❌ Gagal menghapus bookmark');
+      toast.error('Gagal menghapus bookmark');
     },
     onSuccess: () => {
-      toast.success('🗑️ Bookmark berhasil dihapus');
+      toast.success('Bookmark berhasil dihapus');
     },
     onSettled: () => {
       // Always refetch after error or success
@@ -212,13 +212,13 @@ export function useUpdateBookmark() {
       // Also invalidate public bookmarks so visibility changes are reflected for guests
       queryClient.invalidateQueries({ queryKey: bookmarkKeys.lists() });
 
-      toast.success('✅ Bookmark berhasil diperbarui');
+      toast.success('Bookmark berhasil diperbarui');
     },
     onError: (error) => {
       console.error('Error updating bookmark:', error);
       // try to extract message from Supabase error shape
       const errMsg = (error as any)?.message || (error as any)?.error || JSON.stringify(error);
-      toast.error(`❌ Gagal memperbarui bookmark: ${errMsg}`);
+      toast.error(`Gagal memperbarui bookmark: ${errMsg}`);
     },
   });
 }

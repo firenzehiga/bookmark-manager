@@ -1,61 +1,24 @@
 // ============================================
-// BOOKMARK CATEGORIES
+// BOOKMARK CATEGORIES (Single Source of Truth)
 // ============================================
 
-import type { BookmarkCategory } from '@/types';
+import {
+	BOOKMARK_CATEGORIES,
+	type BookmarkCategory,
+} from "@/types/bookmark";
 
-/**
- * Available bookmark categories
- */
-export const BOOKMARK_CATEGORIES: readonly BookmarkCategory[] = [
-    {
-        id: 'ngoding',
-        label: 'Ngoding',
-        icon: '💻',
-        color: 'bg-blue-500'
-    },
-    {
-        id: 'meme',
-        label: 'Meme',
-        icon: '😂',
-        color: 'bg-purple-500'
-    },
-    {
-        id: 'shopping',
-        label: 'Shopping',
-        icon: '🛒',
-        color: 'bg-orange-500'
-    },
-    {
-        id: 'roblox',
-        label: 'Roblox',
-        icon: '😎',
-        color: 'bg-emerald-500'
-    },
-    {
-        id: 'education',
-        label: 'Education',
-        icon: '📚',
-        color: 'bg-pink-500'
-    },
-    {
-        id: 'gaming',
-        label: 'Gaming',
-        icon: '🎮',
-        color: 'bg-rose-500'
-    },
-] as const;
+export { BOOKMARK_CATEGORIES };
 
 /**
  * Get category by ID
  */
 export function getCategoryById(id: string): BookmarkCategory | undefined {
-    return BOOKMARK_CATEGORIES.find(cat => cat.id === id);
+	return BOOKMARK_CATEGORIES.find((cat) => cat.id === id);
 }
 
 /**
- * Get category color class
+ * Get category badge color class
  */
 export function getCategoryColor(id: string): string {
-    return getCategoryById(id)?.color || 'bg-gray-500';
+	return getCategoryById(id)?.badgeClass || "bg-nb-surface-mid text-nb-fg";
 }

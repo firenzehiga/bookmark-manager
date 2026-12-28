@@ -1,19 +1,24 @@
 "use client";
 
 import { useState } from "react";
-import { motion } from "framer-motion";
+import Link from "next/link";
+import toast from "react-hot-toast";
+import { useQueryClient } from "@tanstack/react-query";
+import {
+	Upload,
+	Download,
+	FileJson,
+	FileCode2,
+	CheckCircle2,
+	AlertTriangle,
+	ArrowLeft,
+	FolderArchive,
+} from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/lib/supabaseClient";
+import { bookmarkKeys } from "@/hooks/useBookmarks";
 import { ProtectedRoute } from "@/components/layout/ProtectedRoute";
-import {
-	ArrowUpTrayIcon,
-	ArrowDownTrayIcon,
-	DocumentIcon,
-	CheckCircleIcon,
-	ExclamationTriangleIcon,
-	ArrowLeftIcon,
-} from "@heroicons/react/24/outline";
-import Link from "next/link";
+import { NbButton } from "@/components/ui/NeubrutalUI";
 
 interface ImportResult {
 	success: number;
@@ -23,6 +28,7 @@ interface ImportResult {
 
 export default function ImportExportPage() {
 	const { user } = useAuth();
+	const queryClient = useQueryClient();
 	const [importing, setImporting] = useState(false);
 	const [exporting, setExporting] = useState(false);
 	const [importResult, setImportResult] = useState<ImportResult | null>(null);
@@ -41,7 +47,6 @@ export default function ImportExportPage() {
 
 			if (error) throw error;
 
-			// Format data for export
 			const exportData = {
 				exported_at: new Date().toISOString(),
 				total_bookmarks: bookmarks?.length || 0,
@@ -56,7 +61,6 @@ export default function ImportExportPage() {
 					})) || [],
 			};
 
-			// Create and download file
 			const blob = new Blob([JSON.stringify(exportData, null, 2)], {
 				type: "application/json",
 			});
@@ -70,101 +74,16 @@ export default function ImportExportPage() {
 			link.click();
 			document.body.removeChild(link);
 			URL.revokeObjectURL(url);
+			toast.success("Export JSON berhasil diunduh");
 		} catch (error) {
 			console.error("Export error:", error);
-			alert("Gagal mengekspor bookmark");
+			toast.error("Gagal mengekspor bookmark");
 		} finally {
 			setExporting(false);
 		}
 	};
 
-	const handleImport = async (event: React.ChangeEvent<HTMLInputElement>) => {
-		const file = event.target.files?.[0];
-		if (!file || !user) return;
-
-		try {
-			setImporting(true);
-			setImportResult(null);
-
-			const fileContent = await file.text();
-			let importData;
-
-			// Try to parse JSON
-			try {
-				importData = JSON.parse(fileContent);
-			} catch {
-				// Try to parse as browser bookmark HTML
-				importData = parseBookmarkHTML(fileContent);
-			}
-
-			let bookmarksToImport = [];
-
-			// Handle different import formats
-			if (importData.bookmarks && Array.isArray(importData.bookmarks)) {
-				// Our export format
-				bookmarksToImport = importData.bookmarks;
-			} else if (Array.isArray(importData)) {
-				// Array of bookmarks
-				bookmarksToImport = importData;
-			} else if (importData.roots) {
-				// Chrome bookmark format
-				bookmarksToImport = extractChromeBookmarks(importData);
-			} else {
-				throw new Error("Format file tidak didukung");
-			}
-
-			const result: ImportResult = {
-				success: 0,
-				failed: 0,
-				errors: [],
-			};
-
-			// Import bookmarks one by one
-			for (const bookmark of bookmarksToImport) {
-				try {
-					if (!bookmark.url || !bookmark.title) {
-						result.failed++;
-						result.errors.push(
-							`Bookmark tanpa URL atau title: ${bookmark.title || "Unknown"}`
-						);
-						continue;
-					}
-
-					const { error } = await supabase.from("bookmarks").insert({
-						title: bookmark.title,
-						url: bookmark.url,
-						description: bookmark.description || "",
-						tags: bookmark.tags || [],
-						user_id: user.id,
-					});
-
-					if (error) {
-						result.failed++;
-						result.errors.push(
-							`Error importing "${bookmark.title}": ${error.message}`
-						);
-					} else {
-						result.success++;
-					}
-				} catch (error) {
-					result.failed++;
-					result.errors.push(`Error importing "${bookmark.title}": ${error}`);
-				}
-			}
-
-			setImportResult(result);
-		} catch (error) {
-			console.error("Import error:", error);
-			alert(`Gagal mengimpor: ${error}`);
-		} finally {
-			setImporting(false);
-			// Clear the input
-			event.target.value = "";
-		}
-	};
-
 	const parseBookmarkHTML = (html: string) => {
-		// Simple HTML bookmark parser for browser exports
 		const bookmarks = [];
 		const linkRegex = /<a[^>]+href="([^"]+)"[^>]*>([^<]+)<\/a>/gi;
 		let match;
@@ -214,6 +133,87 @@ export default function ImportExportPage() {
 		return bookmarks;
 	};
 
+	const handleImport = async (event: React.ChangeEvent<HTMLInputElement>) => {
+		const file = event.target.files?.[0];
+		if (!file || !user) return;
+
+		try {
+			setImporting(true);
+			setImportResult(null);
+
+			const fileContent = await file.text();
+			let importData;
+
+			try {
+				importData = JSON.parse(fileContent);
+			} catch {
+				importData = parseBookmarkHTML(fileContent);
+			}
+
+			let bookmarksToImport = [];
+
+			if (importData.bookmarks && Array.isArray(importData.bookmarks)) {
+				bookmarksToImport = importData.bookmarks;
+			} else if (Array.isArray(importData)) {
+				bookmarksToImport = importData;
+			} else if (importData.roots) {
+				bookmarksToImport = extractChromeBookmarks(importData);
+			} else {
+				throw new Error("Format file tidak didukung");
+			}
+
+			const result: ImportResult = {
+				success: 0,
+				failed: 0,
+				errors: [],
+			};
+
+			for (const bookmark of bookmarksToImport) {
+				try {
+					if (!bookmark.url || !bookmark.title) {
+						result.failed++;
+						result.errors.push(
+							`Bookmark tanpa URL atau title: ${bookmark.title || "Unknown"}`
+						);
+						continue;
+					}
+
+					const { error } = await supabase.from("bookmarks").insert({
+						title: bookmark.title,
+						url: bookmark.url,
+						description: bookmark.description || "",
+						tags: bookmark.tags || [],
+						user_id: user.id,
+					});
+
+					if (error) {
+						result.failed++;
+						result.errors.push(
+							`Error importing "${bookmark.title}": ${error.message}`
+						);
+					} else {
+						result.success++;
+					}
+				} catch (error) {
+					result.failed++;
+					result.errors.push(`Error importing "${bookmark.title}": ${error}`);
+				}
+			}
+
+			setImportResult(result);
+			if (result.success > 0) {
+				queryClient.invalidateQueries({ queryKey: bookmarkKeys.list(user.id) });
+				toast.success(`${result.success} bookmark berhasil diimpor`);
+			}
+		} catch (error) {
+			console.error("Import error:", error);
+			toast.error(`Gagal mengimpor: ${error}`);
+		} finally {
+			setImporting(false);
+			event.target.value = "";
+		}
+	};
+
 	const exportToHTML = async () => {
 		if (!user) return;
 
@@ -228,7 +228,6 @@ export default function ImportExportPage() {
 
 			if (error) throw error;
 
-			// Create HTML format (compatible with browsers)
 			const html = `<!DOCTYPE NETSCAPE-Bookmark-file-1>
 <META HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=UTF-8">
 <TITLE>Bookmarks</TITLE>
@@ -257,158 +256,197 @@ ${bookmarks
 			link.click();
 			document.body.removeChild(link);
 			URL.revokeObjectURL(url);
+			toast.success("Export HTML berhasil diunduh");
 		} catch (error) {
 			console.error("HTML Export error:", error);
-			alert("Gagal mengekspor ke HTML");
+			toast.error("Gagal mengekspor ke HTML");
 		} finally {
 			setExporting(false);
 		}
 	};
 
+	const totalProcessed = importResult
+		? importResult.success + importResult.failed
+		: 0;
+	const successPct =
+		importResult && totalProcessed > 0
+			? Math.round((importResult.success / totalProcessed) * 100)
+			: 0;
+
 	return (
 		<ProtectedRoute>
-			<div className="min-h-screen bg-black text-white p-8">
-				<div className="max-w-4xl mx-auto">
-					{/* Header */}
-					<div className="flex items-center gap-4 mb-8">
-						<Link
-							href="/bookmarks"
-							className="text-blue-400 hover:text-blue-300">
-							<ArrowLeftIcon className="w-6 h-6" />
-						</Link>
-						<DocumentIcon className="w-8 h-8 text-blue-400" />
-						<h1 className="text-3xl font-bold">Import & Export</h1>
+			<div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-20 pb-10 space-y-6">
+				{/* Header */}
+				<header className="nb-card p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+					<div className="flex items-start gap-4">
+						<div className="w-12 h-12 rounded-xl border-2 border-nb-border bg-nb-mint text-nb-ink flex items-center justify-center nb-shadow-sm shrink-0">
+							<FolderArchive className="w-6 h-6" />
+						</div>
+						<div>
+							<h1 className="font-heading text-2xl sm:text-3xl font-extrabold text-nb-fg">
+								Import &amp; Export
+							</h1>
+							<p className="text-sm text-nb-fg-muted mt-0.5">
+								Cadangkan koleksi atau migrasi bookmark dari browser lain.
+							</p>
+						</div>
 					</div>
 
-					<div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-						{/* Export Section */}
-						<motion.div
-							initial={{ opacity: 0, x: -20 }}
-							animate={{ opacity: 1, x: 0 }}
-							className="bg-gray-900 rounded-lg p-6 border border-gray-800">
-							<div className="flex items-center gap-3 mb-6">
-								<ArrowUpTrayIcon className="w-6 h-6 text-green-400" />
-								<h2 className="text-xl font-semibold">Export Bookmarks</h2>
-							</div>
+					<Link
+						href="/bookmarks"
+						className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full border-2 border-nb-border bg-nb-surface text-nb-fg font-heading text-xs font-bold nb-shadow-sm nb-press-sm self-start sm:self-auto">
+						<ArrowLeft className="w-3.5 h-3.5" />
+						<span>Kembali ke Bookmarks</span>
+					</Link>
+				</header>
 
-							<p className="text-gray-400 mb-6">
-								Download semua bookmark Anda dalam format JSON atau HTML
+				{/* 2-Column Export / Import */}
+				<div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+					{/* Export Card */}
+					<section className="nb-card p-6 flex flex-col justify-between gap-6">
+						<div className="space-y-3">
+							<div className="flex items-center gap-3">
+								<span className="w-10 h-10 rounded-xl border-2 border-nb-border bg-nb-primary text-nb-ink inline-flex items-center justify-center nb-shadow-sm">
+									<Download className="w-5 h-5" />
+								</span>
+								<h2 className="font-heading text-xl font-extrabold text-nb-fg">
+									Export Bookmarks
+								</h2>
+							</div>
+							<p className="text-sm text-nb-fg-muted leading-relaxed">
+								Unduh seluruh bookmark Anda sebagai arsip terstruktur dalam
+								format JSON atau Netscape HTML yang kompatibel dengan Chrome,
+								Firefox, Edge, dan Safari.
 							</p>
+						</div>
 
-							<div className="space-y-4">
-								<button
-									onClick={handleExport}
-									disabled={exporting}
-									className="w-full flex items-center justify-center gap-2 bg-green-600 hover:bg-green-700 disabled:bg-gray-600 text-white py-3 px-4 rounded-lg transition-colors">
-									{exporting ? (
-										<div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div>
-									) : (
-										<ArrowUpTrayIcon className="w-4 h-4" />
-									)}
-									{exporting ? "Mengekspor..." : "Export ke JSON"}
-								</button>
+						<div className="space-y-3">
+							<NbButton
+								type="button"
+								variant="primary"
+								size="lg"
+								onClick={handleExport}
+								disabled={exporting}
+								className="w-full">
+								<FileJson className="w-4 h-4" />
+								<span>{exporting ? "Mengekspor..." : "Export ke JSON"}</span>
+							</NbButton>
 
-								<button
-									onClick={exportToHTML}
-									disabled={exporting}
-									className="w-full flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-700 disabled:bg-gray-600 text-white py-3 px-4 rounded-lg transition-colors">
-									{exporting ? (
-										<div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div>
-									) : (
-										<DocumentIcon className="w-4 h-4" />
-									)}
-									{exporting ? "Mengekspor..." : "Export ke HTML"}
-								</button>
+							<NbButton
+								type="button"
+								variant="accent"
+								size="lg"
+								onClick={exportToHTML}
+								disabled={exporting}
+								className="w-full">
+								<FileCode2 className="w-4 h-4" />
+								<span>{exporting ? "Mengekspor..." : "Export ke HTML"}</span>
+							</NbButton>
+						</div>
+					</section>
+
+					{/* Import Card */}
+					<section className="nb-card p-6 space-y-5">
+						<div className="space-y-2">
+							<div className="flex items-center gap-3">
+								<span className="w-10 h-10 rounded-xl border-2 border-nb-border bg-nb-secondary text-nb-ink inline-flex items-center justify-center nb-shadow-sm">
+									<Upload className="w-5 h-5" />
+								</span>
+								<h2 className="font-heading text-xl font-extrabold text-nb-fg">
+									Import Bookmarks
+								</h2>
 							</div>
-						</motion.div>
-
-						{/* Import Section */}
-						<motion.div
-							initial={{ opacity: 0, x: 20 }}
-							animate={{ opacity: 1, x: 0 }}
-							className="bg-gray-900 rounded-lg p-6 border border-gray-800">
-							<div className="flex items-center gap-3 mb-6">
-								<ArrowDownTrayIcon className="w-6 h-6 text-blue-400" />
-								<h2 className="text-xl font-semibold">Import Bookmarks</h2>
-							</div>
-
-							<p className="text-gray-400 mb-6">
-								Upload file bookmark dalam format JSON atau HTML dari browser
+							<p className="text-sm text-nb-fg-muted leading-relaxed">
+								Unggah file hasil export aplikasi ini atau file bookmark bawaan
+								dari browser Anda.
 							</p>
+						</div>
 
-							<div className="space-y-4">
-								<div className="border-2 border-dashed border-gray-600 rounded-lg p-8 text-center">
-									<ArrowDownTrayIcon className="w-12 h-12 text-gray-500 mx-auto mb-4" />
-									<p className="text-gray-400 mb-4">Pilih file untuk diimpor</p>
-									<input
-										type="file"
-										accept=".json,.html,.htm"
-										onChange={handleImport}
-										disabled={importing}
-										className="hidden"
-										id="import-file"
-									/>
-									<label
-										htmlFor="import-file"
-										className="cursor-pointer inline-flex items-center gap-2 bg-blue-600 hover:bg-blue-700 disabled:bg-gray-600 text-white py-2 px-4 rounded-lg transition-colors">
-										{importing ? (
-											<div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div>
-										) : (
-											<DocumentIcon className="w-4 h-4" />
-										)}
-										{importing ? "Mengimpor..." : "Pilih File"}
-									</label>
-								</div>
-
-								<div className="text-sm text-gray-500">
-									<p>Format yang didukung:</p>
-									<ul className="list-disc list-inside mt-2 space-y-1">
-										<li>JSON (export dari aplikasi ini)</li>
-										<li>HTML (export dari Chrome, Firefox, Safari)</li>
-										<li>JSON (format Chrome bookmark)</li>
-									</ul>
-								</div>
+						<div className="border-2 border-dashed border-nb-border rounded-xl p-8 text-center bg-nb-surface-mid space-y-4">
+							<div className="w-12 h-12 mx-auto rounded-xl border-2 border-nb-border bg-nb-surface flex items-center justify-center nb-shadow-sm">
+								<Upload className="w-6 h-6 text-nb-fg" />
 							</div>
-						</motion.div>
-					</div>
+							<p className="text-xs font-medium text-nb-fg-muted">
+								Pilih file dengan ekstensi <code className="font-mono">.json</code>,{" "}
+								<code className="font-mono">.html</code>, atau{" "}
+								<code className="font-mono">.htm</code>
+							</p>
+							<input
+								type="file"
+								accept=".json,.html,.htm"
+								onChange={handleImport}
+								disabled={importing}
+								className="hidden"
+								id="import-page-file"
+							/>
+							<label
+								htmlFor="import-page-file"
+								className="cursor-pointer inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-full border-2 border-nb-border bg-nb-primary text-nb-on-primary font-heading text-sm font-bold nb-shadow-md nb-press">
+								<Upload className="w-4 h-4" />
+								<span>{importing ? "Mengimpor..." : "Pilih File"}</span>
+							</label>
+						</div>
 
-					{/* Import Results */}
-					{importResult && (
-						<motion.div
-							initial={{ opacity: 0, y: 20 }}
-							animate={{ opacity: 1, y: 0 }}
-							className="mt-8 bg-gray-900 rounded-lg p-6 border border-gray-800">
-							<h3 className="text-xl font-semibold mb-4">Hasil Import</h3>
-
-							<div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
-								<div className="flex items-center gap-3 text-green-400">
-									<CheckCircleIcon className="w-6 h-6" />
-									<span>Berhasil: {importResult.success} bookmark</span>
-								</div>
-
-								{importResult.failed > 0 && (
-									<div className="flex items-center gap-3 text-red-400">
-										<ExclamationTriangleIcon className="w-6 h-6" />
-										<span>Gagal: {importResult.failed} bookmark</span>
-									</div>
-								)}
-							</div>
-
-							{importResult.errors.length > 0 && (
-								<div className="bg-red-900/20 border border-red-500/30 rounded-lg p-4">
-									<h4 className="text-red-400 font-medium mb-2">
-										Error Details:
-									</h4>
-									<div className="text-sm text-red-300 space-y-1 max-h-32 overflow-y-auto">
-										{importResult.errors.map((error, index) => (
-											<div key={index}>• {error}</div>
-										))}
-									</div>
-								</div>
-							)}
-						</motion.div>
-					)}
+						<div className="rounded-xl border-2 border-nb-border bg-nb-surface-mid p-4 text-xs text-nb-fg-muted space-y-1.5">
+							<p className="font-heading font-extrabold text-nb-fg">
+								Format yang didukung:
+							</p>
+							<ul className="font-mono text-[11px] space-y-1">
+								<li>- JSON (export resmi Bookmark Manager)</li>
+								<li>- HTML (Netscape export Chrome, Firefox, Safari)</li>
+								<li>- JSON (file Bookmarks bawaan Chromium)</li>
+							</ul>
+						</div>
+					</section>
 				</div>
+
+				{/* Import Results */}
+				{importResult && (
+					<section className="nb-card p-6 space-y-4">
+						<div className="flex flex-wrap items-center justify-between gap-2">
+							<h3 className="font-heading text-lg font-extrabold text-nb-fg">
+								Hasil Import
+							</h3>
+							<span className="font-mono text-xs font-bold text-nb-fg tabular-nums-mono">
+								{successPct}% berhasil ({importResult.success}/{totalProcessed})
+							</span>
+						</div>
+
+						<div className="w-full h-4 rounded-full border-2 border-nb-border bg-nb-surface-mid overflow-hidden">
+							<div
+								style={{ width: `${successPct}%` }}
+								className="h-full bg-nb-mint border-r-2 border-nb-border"
+							/>
+						</div>
+
+						<div className="flex flex-wrap gap-3">
+							<span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full border-2 border-nb-border bg-nb-mint text-nb-ink font-heading text-xs font-bold nb-shadow-sm">
+								<CheckCircle2 className="w-3.5 h-3.5" />
+								Berhasil: {importResult.success} bookmark
+							</span>
+
+							{importResult.failed > 0 && (
+								<span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full border-2 border-nb-border bg-nb-error text-nb-on-error font-heading text-xs font-bold nb-shadow-sm">
+									<AlertTriangle className="w-3.5 h-3.5" />
+									Gagal: {importResult.failed} bookmark
+								</span>
+							)}
+						</div>
+
+						{importResult.errors.length > 0 && (
+							<div className="rounded-xl border-2 border-nb-border bg-nb-surface-mid p-4">
+								<h4 className="font-heading text-xs font-extrabold uppercase text-nb-error mb-2">
+									Log Error
+								</h4>
+								<div className="font-mono text-xs text-nb-fg-muted space-y-1 max-h-40 overflow-y-auto">
+									{importResult.errors.map((error, index) => (
+										<div key={index}>- {error}</div>
+									))}
+								</div>
+							</div>
+						)}
+					</section>
+				)}
 			</div>
 		</ProtectedRoute>
 	);

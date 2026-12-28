@@ -1,47 +1,49 @@
-/* eslint-disable @typescript-eslint/no-unused-vars */
 "use client";
 
 import { useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
-import { PlusIcon, BookmarkIcon, XMarkIcon } from "@heroicons/react/24/outline";
+import { Plus, Bookmark, X, Clipboard, Sparkles, Check } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useCreateBookmark } from "@/hooks/useBookmarks";
 import toast from "react-hot-toast";
 import { CategorySelector } from "@/components/shared/CategorySelector";
-import Switch from "@mui/material/Switch";
+import { NbButton, NbSwitch } from "@/components/ui/NeubrutalUI";
+
 export function QuickAddBookmark() {
 	const [isOpen, setIsOpen] = useState(false);
 	const [url, setUrl] = useState("");
 	const [title, setTitle] = useState("");
 	const [selectedTags, setSelectedTags] = useState<string[]>([]);
 	const [isPublic, setIsPublic] = useState(false);
+	const [extracting, setExtracting] = useState(false);
 	const { user } = useAuth();
 
-	// ✅ Use React Query mutation
 	const createBookmarkMutation = useCreateBookmark();
 
-	const extractTitle = async (url: string) => {
+	const urlFallbackTitle = (raw: string) => {
 		try {
-			// Try to fetch the page title
-			const response = await fetch(
-				`/api/extract-title?url=${encodeURIComponent(url)}`
-			);
-			if (response.ok) {
-				const data = await response.json();
-				return data.title || urlFallbackTitle(url);
-			}
-			return urlFallbackTitle(url);
+			const urlObj = new URL(raw.startsWith("http") ? raw : `https://${raw}`);
+			return urlObj.hostname.replace("www.", "") + urlObj.pathname;
 		} catch {
-			return urlFallbackTitle(url);
+			return raw;
 		}
 	};
 
-	const urlFallbackTitle = (url: string) => {
+	const extractTitle = async (raw: string) => {
 		try {
-			const urlObj = new URL(url);
-			return urlObj.hostname.replace("www.", "") + urlObj.pathname;
+			setExtracting(true);
+			const normalized = raw.startsWith("http") ? raw : `https://${raw}`;
+			const response = await fetch(
+				`/api/extract-title?url=${encodeURIComponent(normalized)}`
+			);
+			if (response.ok) {
+				const data = await response.json();
+				return data.title || urlFallbackTitle(normalized);
+			}
+			return urlFallbackTitle(normalized);
 		} catch {
-			return url;
+			return urlFallbackTitle(raw);
+		} finally {
+			setExtracting(false);
 		}
 	};
 
@@ -61,19 +63,20 @@ export function QuickAddBookmark() {
 		}
 
 		try {
-			const finalTitle = title.trim() || (await extractTitle(url));
+			const normalized = url.trim().startsWith("http")
+				? url.trim()
+				: `https://${url.trim()}`;
+			const finalTitle = title.trim() || (await extractTitle(normalized));
 
-			// ✅ Use React Query mutation
 			await createBookmarkMutation.mutateAsync({
 				title: finalTitle,
-				url: url.trim(),
+				url: normalized,
 				tags: selectedTags,
 				is_public: isPublic,
 				user_id: user.id,
-				description: "", // Add default description
+				description: "",
 			});
 
-			// Reset form
 			setUrl("");
 			setTitle("");
 			setSelectedTags([]);
@@ -81,7 +84,6 @@ export function QuickAddBookmark() {
 			setIsOpen(false);
 		} catch (error) {
 			console.error("Error adding bookmark:", error);
-			// Error handling is done in the hook
 		}
 	};
 
@@ -90,131 +92,150 @@ export function QuickAddBookmark() {
 			const text = await navigator.clipboard.readText();
 			if (text.startsWith("http")) {
 				setUrl(text);
-				// Auto-extract title when URL is pasted
 				if (!title.trim()) {
-					const extractedTitle = await extractTitle(text);
-					setTitle(extractedTitle);
+					const extracted = await extractTitle(text);
+					setTitle(extracted);
 				}
+			} else {
+				toast.error("Clipboard tidak berisi URL valid");
 			}
-		} catch (error) {
-			console.log("Could not read clipboard");
+		} catch {
+			toast.error("Tidak dapat membaca clipboard");
 		}
 	};
 
+	if (!user) return null;
+
 	return (
 		<>
-			<AnimatePresence>
-				<motion.div
-					initial={{ opacity: 0, y: 40 }}
-					animate={{ opacity: 1, y: 0 }}
-					transition={{ delay: 0.8 }}
-					className="fixed bottom-6 right-6 z-50">
-					{/* Floating Action Button */}
-					<button
-						onClick={() => setIsOpen(true)}
-						className="bg-gradient-to-r from-indigo-600 to-purple-600 text-white p-4 rounded-full shadow-lg hover:shadow-xl hover:scale-105 transition-transform duration-150">
-						<PlusIcon className="w-6 h-6" />
-					</button>
-				</motion.div>
-			</AnimatePresence>
+			<div className="fixed bottom-6 right-6 z-40">
+				<button
+					type="button"
+					onClick={() => setIsOpen(true)}
+					aria-label="Quick Add Bookmark"
+					title="Quick Add Bookmark"
+					className="w-14 h-14 inline-flex items-center justify-center rounded-full bg-nb-primary text-nb-ink border-2 border-nb-border nb-shadow-md nb-press cursor-pointer">
+					<Plus className="w-6 h-6" />
+				</button>
+			</div>
 
-			{/* Quick Add Modal */}
-			<AnimatePresence>
-				{isOpen && (
-					<motion.div
-						initial={{ opacity: 0 }}
-						animate={{ opacity: 1 }}
-						exit={{ opacity: 0 }}
-						className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm"
-						onClick={() => setIsOpen(false)}>
-						<motion.div
-							initial={{ opacity: 0, scale: 0.9, y: 20 }}
-							animate={{ opacity: 1, scale: 1, y: 0 }}
-							exit={{ opacity: 0, scale: 0.9, y: 20 }}
-							onClick={(e) => e.stopPropagation()}
-							className="bg-gray-900 p-6 rounded-2xl shadow-xl border border-gray-700 w-full max-w-lg mx-4 max-h-[90vh] overflow-y-auto">
-							<div className="flex items-center gap-3 mb-4">
-								<BookmarkIcon className="w-6 h-6 text-indigo-400" />
-								<h3 className="text-xl font-semibold text-white">
+			{isOpen && (
+				<div
+					className="fixed inset-0 z-50 flex items-center justify-center bg-nb-ink/70 p-4"
+					onClick={() => setIsOpen(false)}>
+					<div
+						onClick={(e) => e.stopPropagation()}
+						className="nb-modal w-full max-w-lg p-6 sm:p-7 max-h-[90vh] overflow-y-auto space-y-5">
+						<div className="flex items-center justify-between gap-3">
+							<div className="flex items-center gap-2.5">
+								<Bookmark className="w-5 h-5 text-nb-fg" />
+								<h3 className="text-xl font-extrabold text-nb-fg">
 									Quick Add Bookmark
 								</h3>
-								<button
-									type="button"
-									onClick={() => setIsOpen(false)}
-									className="ml-auto p-2 bg-gradient-to-r from-blue-500 to-purple-500 rounded-lg hover:from-purple-600 hover:to-blue-400 transition-all shadow-lg hover:scale-105 focus:outline-none focus:ring-2 focus:ring-purple-400"
-									aria-label="Close">
-									<XMarkIcon className="w-5 h-5 text-white" />
-								</button>
 							</div>
+							<button
+								type="button"
+								onClick={() => setIsOpen(false)}
+								aria-label="Tutup"
+								className="w-9 h-9 inline-flex items-center justify-center rounded-lg border-2 border-nb-border bg-nb-surface-low text-nb-fg nb-shadow-sm nb-press-sm cursor-pointer">
+								<X className="w-4 h-4" />
+							</button>
+						</div>
 
-							<form onSubmit={handleQuickAdd} className="space-y-4">
-								<div>
+						<form onSubmit={handleQuickAdd} className="space-y-4">
+							<div className="space-y-1.5">
+								<label className="block text-xs font-heading font-bold uppercase tracking-wider text-nb-fg">
+									URL *
+								</label>
+								<div className="flex gap-2">
 									<input
 										type="url"
 										value={url}
 										onChange={(e) => setUrl(e.target.value)}
-										placeholder="Paste URL here... (use paste button below)"
+										placeholder="https://example.com"
 										required
-										className="w-full px-4 py-3 bg-gray-800 border border-gray-600 rounded-xl text-white placeholder-gray-400 focus:border-indigo-500 focus:outline-none"
 										autoFocus
+										className="nb-input flex-1 px-3.5 py-2.5 text-sm font-mono"
 									/>
-								</div>
-
-								<div>
-									<input
-										type="text"
-										value={title}
-										onChange={(e) => setTitle(e.target.value)}
-										placeholder="Title (auto-extracted from URL)"
-										className="w-full px-4 py-3 bg-gray-800 border border-gray-600 rounded-xl text-white placeholder-gray-400 focus:border-indigo-500 focus:outline-none"
-									/>
-								</div>
-
-								<div>
-									<CategorySelector
-										selectedTags={selectedTags}
-										onTagToggle={toggleTag}
-									/>
-								</div>
-
-								{/* Public toggle */}
-								<div className="flex items-center gap-3">
-									<label className="inline-flex items-center gap-2">
-										<Switch
-											checked={isPublic}
-											onChange={(
-												e: React.ChangeEvent<HTMLInputElement>,
-												checked: boolean
-											) => setIsPublic(checked)}
-											color="primary"
-											inputProps={{ "aria-label": "controlled" }}
-										/>
-									</label>
-									<span className="text-sm text-gray-300">
-										{isPublic ? "Bookmark is Public" : "Bookmark is Private"}
-									</span>
-								</div>
-
-								<div className="flex gap-20">
-									<button
+									<NbButton
 										type="button"
-										onClick={handlePasteFromClipboard}
-										className="px-4 py-2 bg-gray-700 text-gray-300 rounded-lg hover:bg-gray-600 transition-colors text-sm">
-										📋 Paste
-									</button>
-
-									<button
-										type="submit"
-										disabled={createBookmarkMutation.isPending || !url.trim()}
-										className="flex-1 px-4 py-2 bg-gradient-to-r from-indigo-600 to-purple-600 text-white rounded-lg hover:from-indigo-700 hover:to-purple-700 transition-all disabled:opacity-50 disabled:cursor-not-allowed">
-										{createBookmarkMutation.isPending ? "..." : "Tambah"}
-									</button>
+										variant="accent"
+										size="sm"
+										disabled={!url.trim() || extracting}
+										onClick={async () => {
+											if (!url.trim()) return;
+											const t = await extractTitle(url.trim());
+											setTitle(t);
+										}}>
+										<Sparkles className="w-3.5 h-3.5" />
+										<span>{extracting ? "..." : "Auto Title"}</span>
+									</NbButton>
 								</div>
-							</form>
-						</motion.div>
-					</motion.div>
-				)}
-			</AnimatePresence>
+							</div>
+
+							<div className="space-y-1.5">
+								<label className="block text-xs font-heading font-bold uppercase tracking-wider text-nb-fg">
+									Judul
+								</label>
+								<input
+									type="text"
+									value={title}
+									onChange={(e) => setTitle(e.target.value)}
+									placeholder="Otomatis dari URL jika dikosongkan"
+									className="nb-input w-full px-3.5 py-2.5 text-sm"
+								/>
+							</div>
+
+							<CategorySelector
+								selectedTags={selectedTags}
+								onTagToggle={toggleTag}
+							/>
+
+							<div className="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-nb-surface-mid border-2 border-nb-border">
+								<div>
+									<p className="text-xs font-heading font-bold text-nb-fg">
+										Tampilkan di Public Showcase
+									</p>
+									<p className="text-[11px] text-nb-muted">
+										{isPublic
+											? "Bookmark dapat dilihat pengunjung di Home."
+											: "Bookmark hanya terlihat oleh akunmu."}
+									</p>
+								</div>
+								<NbSwitch
+									checked={isPublic}
+									onChange={setIsPublic}
+									ariaLabel="Toggle Public Visibility"
+								/>
+							</div>
+
+							<div className="flex items-center justify-between gap-3 pt-2 border-t border-nb-border-subtle">
+								<NbButton
+									type="button"
+									variant="secondary"
+									size="sm"
+									onClick={handlePasteFromClipboard}>
+									<Clipboard className="w-3.5 h-3.5" />
+									<span>Paste URL</span>
+								</NbButton>
+
+								<NbButton
+									type="submit"
+									variant="primary"
+									size="md"
+									disabled={createBookmarkMutation.isPending || !url.trim()}>
+									<Check className="w-4 h-4" />
+									<span>
+										{createBookmarkMutation.isPending
+											? "Menyimpan..."
+											: "Simpan"}
+									</span>
+								</NbButton>
+							</div>
+						</form>
+					</div>
+				</div>
+			)}
 		</>
 	);
 }
