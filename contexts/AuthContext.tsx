@@ -5,17 +5,18 @@ import { User } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabaseClient";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
-// import Swal from "sweetalert2";
 
 interface AuthContextType {
 	user: User | null;
 	loading: boolean;
-	signUp: (email: string, password: string) => Promise<void>;
+	signUp: (
+		email: string,
+		password: string
+	) => Promise<{ needsVerification: boolean; error?: string }>;
 	signIn: (email: string, password: string) => Promise<void>;
 	signInWithGoogle: () => Promise<void>;
-	resetPassword: (email: string) => Promise<void>;
-	updatePassword: (newPassword: string) => Promise<void>;
 	signOut: () => Promise<void>;
+	resendConfirmationEmail: (email: string) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -29,90 +30,99 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 	const authEventTime = useRef<number>(0);
 
 	useEffect(() => {
-		// Get initial session with aggressive persistence
+		let mounted = true;
+
 		const getSession = async () => {
 			try {
 				const {
 					data: { session },
 				} = await supabase.auth.getSession();
 
-				if (session) {
-					setUser(session.user);
-					hasInitialized.current = true;
-				} else {
-					// Try to refresh token if no active session
-					const { data: { session: refreshedSession } } = await supabase.auth.refreshSession();
-					if (refreshedSession) {
-						setUser(refreshedSession.user);
-					} else {
-						setUser(null);
-					}
+				if (mounted) {
+					setUser(session?.user ?? null);
 				}
 			} catch (error) {
 				console.error("Error getting session:", error);
 			} finally {
-				// Set loading to false immediately
-				setLoading(false);
-				hasInitialized.current = true;
+				if (mounted) {
+					setLoading(false);
+					hasInitialized.current = true;
+				}
 			}
 		};
 
 		getSession();
 
-		// Listen for auth changes
 		const {
 			data: { subscription },
-		} = supabase.auth.onAuthStateChange(async (event, session) => {
+		} = supabase.auth.onAuthStateChange((event, session) => {
+			if (!mounted) return;
 
 			const now = Date.now();
 			const timeSinceLastEvent = now - authEventTime.current;
 
 			setUser(session?.user ?? null);
+			setLoading(false);
 
-			// Only show toasts for genuine auth events
 			if (
 				hasInitialized.current &&
 				event !== lastAuthEvent.current &&
 				timeSinceLastEvent > 1000 &&
-				event !== "TOKEN_REFRESHED" // Ignore automatic token refresh
+				event !== "TOKEN_REFRESHED" &&
+				event !== "INITIAL_SESSION"
 			) {
-				// Debounce 1 second
-
 				if (event === "SIGNED_IN") {
-					toast.success("👋 Selamat datang!", { position: "top-left" });
+					toast.success("Selamat datang kembali!", { position: "top-left" });
 				} else if (event === "SIGNED_OUT") {
-					toast.success("👋 Sampai jumpa!", { position: "top-left" });
+					toast.success("Berhasil keluar akun", { position: "top-left" });
 				}
 
 				lastAuthEvent.current = event;
 				authEventTime.current = now;
 			}
-
-			// Set loading to false immediately for smooth transitions
-			if (event === "SIGNED_IN" || event === "SIGNED_OUT") {
-				setLoading(false);
-			}
 		});
 
-		return () => subscription.unsubscribe();
+		return () => {
+			mounted = false;
+			subscription.unsubscribe();
+		};
 	}, []);
 
 
-
 	const signUp = async (email: string, password: string) => {
-		const { error } = await supabase.auth.signUp({
+		const { data, error } = await supabase.auth.signUp({
 			email,
 			password,
 			options: {
-				emailRedirectTo: `${window.location.origin}/auth/callback`,
+				emailRedirectTo: `${process.env.NODE_ENV === "production"
+					? "https://bookmark-manager-neon.vercel.app"
+					: window.location.origin
+					}/auth/callback`,
 			},
 		});
 
 		if (error) {
 			console.error("Sign up error:", error);
+
+			// Check if user exists but is not confirmed
+			if (error.message.includes("User already registered")) {
+				return {
+					needsVerification: true,
+					error: "user_already_exists"
+				};
+			}
+
 			throw error;
 		}
+
+		// Jika email confirmation diperlukan
+		if (data.user && !data.session) {
+			return { needsVerification: true };
+		}
+
+		return { needsVerification: false };
 	};
+
 
 	const signIn = async (email: string, password: string) => {
 		const { error } = await supabase.auth.signInWithPassword({
@@ -154,24 +164,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 		}
 	};
 
-	const resetPassword = async (email: string) => {
-		const { error } = await supabase.auth.resetPasswordForEmail(email, {
-			redirectTo: `${window.location.origin}/auth/callback`,
+	const resendConfirmationEmail = async (email: string) => {
+		const { error } = await supabase.auth.resend({
+			type: 'signup',
+			email: email,
+			options: {
+				emailRedirectTo: `${process.env.NODE_ENV === "production"
+					? "https://bookmark-manager-neon.vercel.app"
+					: window.location.origin
+					}/auth/callback`,
+			},
 		});
 
 		if (error) {
-			console.error("Reset password error:", error);
-			throw error;
-		}
-	};
-
-	const updatePassword = async (newPassword: string) => {
-		const { error } = await supabase.auth.updateUser({
-			password: newPassword,
-		});
-
-		if (error) {
-			console.error("Update password error:", error);
+			console.error("Resend confirmation error:", error);
 			throw error;
 		}
 	};
@@ -210,9 +216,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 				signUp,
 				signIn,
 				signInWithGoogle,
-				resetPassword,
-				updatePassword,
 				signOut,
+				resendConfirmationEmail,
 			}}>
 			{children}
 		</AuthContext.Provider>

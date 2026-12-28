@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="id">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Quick Save Bookmark</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+
+<body>
+  <div class="container">
+    <!-- Header -->
+    <div class="header">
+      <h1>🔖 Quick Save</h1>
+    </div>
+
+    <!-- Setup Section (hidden after token saved) -->
+    <div id="setupSection" class="setup-section">
+      <p class="setup-text">Masukkan API Token dari Bookmark Manager:</p>
+      <input type="password" id="apiTokenInput" placeholder="Paste your API token here" class="input-field">
+      <button id="saveTokenBtn" class="btn btn-primary">💾 Save Token</button>
+      <p class="help-text">
+        Dapatkan token di: <a href="https://bookmark-manager-neon.vercel.app"
+          target="_blank">bookmark-manager-neon.vercel.app</a> > Klik kanan > Inspect > Application > Local Storage >
+        Copy access_token
+      </p>
+    </div>
+
+    <!-- Bookmark Form (shown after token saved) -->
+    <div id="bookmarkForm" class="bookmark-form" style="display: none;">
+      <!-- Thumbnail Preview -->
+      <div id="thumbnailPreview" class="thumbnail-container" style="display: none;">
+        <img id="thumbnailImg" src="" alt="Preview">
+      </div>
+
+      <!-- Title -->
+      <div class="form-group">
+        <label for="titleInput">📝 Title</label>
+        <input type="text" id="titleInput" class="input-field" placeholder="Video title...">
+      </div>
+
+      <!-- URL (readonly) -->
+      <div class="form-group">
+        <label for="urlInput">🔗 URL</label>
+        <input type="text" id="urlInput" class="input-field" readonly>
+      </div>
+
+      <!-- Description -->
+      <div class="form-group">
+        <label for="descriptionInput">📄 Description (Optional)</label>
+        <textarea id="descriptionInput" class="input-field textarea" rows="2" placeholder="Add notes..."></textarea>
+      </div>
+
+      <!-- Category Quick Select -->
+      <div class="form-group">
+        <label>🏷️ Category</label>
+        <div class="category-buttons">
+          <button class="category-btn" data-category="YouTube Videos">▶️ YouTube</button>
+          <button class="category-btn" data-category="TikTok">🎵 TikTok</button>
+          <button class="category-btn" data-category="Watch Later">⏰ Watch Later</button>
+        </div>
+      </div>
+
+      <!-- Tags -->
+      <div class="form-group">
+        <label for="tagsInput">🏷️ Tags (comma separated)</label>
+        <input type="text" id="tagsInput" class="input-field" placeholder="e.g., tutorial, music">
+      </div>
+
+      <!-- Actions -->
+      <div class="actions">
+        <button id="saveBtn" class="btn btn-primary">✅ Save Bookmark</button>
+      </div>
+
+      <!-- Status Messages -->
+      <div id="statusMessage" class="status-message"></div>
+    </div>
+
+    <!-- Loading -->
+    <div id="loadingIndicator" class="loading" style="display: none;">
+      <div class="spinner"></div>
+      <p>Saving...</p>
+    </div>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+
+</html>

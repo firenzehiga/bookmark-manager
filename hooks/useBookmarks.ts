@@ -19,18 +19,12 @@ export const bookmarkKeys = {
 // API FUNCTIONS
 // ===============================
 const bookmarkApi = {
-  getAll: async (userId: string, limit?: number): Promise<Bookmark[]> => {
-    let query = supabase
+  getAll: async (userId: string): Promise<Bookmark[]> => {
+    const { data, error } = await supabase
       .from('bookmarks')
       .select('*')
       .eq('user_id', userId)
       .order('created_at', { ascending: false });
-
-    if (limit) {
-      query = query.limit(limit);
-    }
-
-    const { data, error } = await query;
 
     if (error) throw error;
     return data || [];
@@ -104,15 +98,16 @@ const bookmarkApi = {
  * Hook untuk fetch semua bookmarks user
  */
 
-export function useBookmarks(limit?: number, options?: { enabled?: boolean }) {
+export function useBookmarks() {
   const { user } = useAuth();
 
   return useQuery({
-    queryKey: [...bookmarkKeys.list(user?.id || ''), limit].filter(Boolean),
-    queryFn: () => bookmarkApi.getAll(user!.id, limit),
-    enabled: !!user && (options?.enabled ?? true),
+    queryKey: bookmarkKeys.list(user?.id || ''),
+    queryFn: () => bookmarkApi.getAll(user!.id),
+    enabled: !!user,
     staleTime: 5 * 60 * 1000, // 5 minutes
     gcTime: 10 * 60 * 1000, // 10 minutes
+  
   });
 }
 
@@ -142,11 +137,11 @@ export function useCreateBookmark() {
       );
       
       // Show success toast
-      toast.success('Bookmark berhasil ditambahkan!');
+      toast.success('Bookmark berhasil ditambahkan');
     },
     onError: (error) => {
       console.error('Error creating bookmark:', error);
-      toast.error('❌ Gagal menambahkan bookmark');
+      toast.error('Gagal menambahkan bookmark');
     },
   });
 }
@@ -223,7 +218,7 @@ export function useUpdateBookmark() {
       console.error('Error updating bookmark:', error);
       // try to extract message from Supabase error shape
       const errMsg = (error as any)?.message || (error as any)?.error || JSON.stringify(error);
-      toast.error(`❌ Gagal memperbarui bookmark: ${errMsg}`);
+      toast.error(`Gagal memperbarui bookmark: ${errMsg}`);
     },
   });
 }

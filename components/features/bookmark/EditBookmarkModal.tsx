@@ -2,14 +2,11 @@
 
 import React, { useState, useEffect } from "react";
 import { createPortal } from "react-dom";
-import { motion } from "framer-motion";
 import { Bookmark } from "@/types/bookmark";
 import { CategorySelector } from "../../shared/CategorySelector";
 import { useUpdateBookmark } from "@/hooks/useBookmarks";
-import Switch from "@mui/material/Switch";
-import toast from "react-hot-toast";
-import { XMarkIcon } from "@heroicons/react/24/outline";
-import { Button } from "@/components/ui/stateful-button";
+import { NbButton, NbSwitch } from "@/components/ui/NeubrutalUI";
+import { X, Save, Edit3, Globe, Lock } from "lucide-react";
 
 export default function EditBookmarkModal({
 	bookmark,
@@ -37,54 +34,77 @@ export default function EditBookmarkModal({
 		}
 	}, [bookmark]);
 
-	const handleSave = async () => {
+	const handleSave = async (e: React.FormEvent) => {
+		e.preventDefault();
+		if (!bookmark || !title.trim()) return;
 		try {
 			await update.mutateAsync({
-				id: bookmark!.id,
-				updates: { title, description, tags, is_public: isPublic },
+				id: bookmark.id,
+				updates: {
+					title: title.trim(),
+					description: description.trim() || null,
+					tags,
+					is_public: isPublic,
+				},
 			});
 			onSaved?.();
 			onClose();
-		} catch (err) {
-			toast.error("Gagal memperbarui bookmark");
+		} catch {
+			// Error toast handled inside useUpdateBookmark
 		}
 	};
 
 	if (!isOpen || !bookmark) return null;
 
 	const modal = (
-		<div className="fixed inset-0 z-[9999] bg-black/60 flex items-center justify-center p-4">
-			<motion.div
-				initial={{ opacity: 0, scale: 0.95 }}
-				animate={{ opacity: 1, scale: 1 }}
-				className="bg-gray-900 rounded-2xl w-full max-w-2xl p-6 border border-gray-700 max-h-[90vh] overflow-hidden">
-				<div className="flex items-center gap-3 mb-4">
-					<h3 className="text-lg font-semibold">Edit Bookmark</h3>
-					<div className="ml-auto">
-						<button
-							onClick={onClose}
-							className="  text-gray-400 hover:text-white transition-colors p-2 rounded-xl hover:bg-gray-800/50 group">
-							<XMarkIcon className="w-5 h-5 group-hover:rotate-90 transition-transform duration-300" />
-						</button>
+		<div
+			className="fixed inset-0 z-[9999] bg-black/75 flex items-center justify-center p-4"
+			onClick={onClose}>
+			<div
+				onClick={(e) => e.stopPropagation()}
+				className="nb-modal w-full max-w-xl max-h-[90vh] flex flex-col overflow-hidden">
+				{/* Header */}
+				<div className="flex items-center justify-between gap-3 px-6 py-4 bg-nb-primary border-b-2 border-nb-border">
+					<div className="flex items-center gap-2.5 text-nb-ink">
+						<Edit3 className="w-5 h-5" />
+						<h3 className="font-heading text-lg font-extrabold">
+							Edit Bookmark
+						</h3>
 					</div>
+					<button
+						type="button"
+						onClick={onClose}
+						aria-label="Tutup"
+						className="w-8 h-8 inline-flex items-center justify-center rounded-full border-2 border-nb-border bg-nb-surface text-nb-fg nb-shadow-sm nb-press-sm cursor-pointer">
+						<X className="w-4 h-4" />
+					</button>
 				</div>
 
-				<div className="space-y-3 overflow-y-auto max-h-[70vh] pr-2">
+				{/* Form Body */}
+				<form
+					onSubmit={handleSave}
+					className="p-6 space-y-4 overflow-y-auto">
 					<div>
-						<label className="text-sm text-gray-300">Title</label>
+						<label className="block font-heading text-xs font-extrabold uppercase tracking-wider text-nb-fg mb-1.5">
+							Judul Bookmark
+						</label>
 						<input
 							value={title}
 							onChange={(e) => setTitle(e.target.value)}
-							className="w-full mt-1 px-3 py-2 rounded-lg bg-gray-800 border border-gray-600 text-white"
+							required
+							className="nb-input w-full px-4 py-2.5 text-sm"
 						/>
 					</div>
 
 					<div>
-						<label className="text-sm text-gray-300">Description</label>
+						<label className="block font-heading text-xs font-extrabold uppercase tracking-wider text-nb-fg mb-1.5">
+							Deskripsi
+						</label>
 						<textarea
 							value={description}
 							onChange={(e) => setDescription(e.target.value)}
-							className="w-full mt-1 px-3 py-2 rounded-lg bg-gray-800 border border-gray-600 text-white"
+							rows={3}
+							className="nb-input w-full px-4 py-2.5 text-sm resize-none"
 						/>
 					</div>
 
@@ -95,41 +115,56 @@ export default function EditBookmarkModal({
 								setTags((prev) =>
 									prev.includes(tagId)
 										? prev.filter((t) => t !== tagId)
-										: [...prev, tagId],
+										: [...prev, tagId]
 								)
 							}
 						/>
 					</div>
 
-					<div className="flex items-center gap-3">
-						<label className="inline-flex items-center gap-2">
-							<Switch
-								checked={isPublic}
-								onChange={(
-									e: React.ChangeEvent<HTMLInputElement>,
-									checked: boolean,
-								) => setIsPublic(checked)}
-								color="primary"
-								inputProps={{ "aria-label": "controlled" }}
-							/>
-						</label>
-						<span className="text-sm text-gray-300">
-							{isPublic ? "Bookmark is Public" : "Bookmark is Private"}
-						</span>
+					<div className="flex items-center justify-between gap-3 p-3.5 rounded-xl border-2 border-nb-border bg-nb-surface-mid">
+						<div className="flex items-center gap-2.5">
+							{isPublic ? (
+								<Globe className="w-4 h-4 text-nb-fg shrink-0" />
+							) : (
+								<Lock className="w-4 h-4 text-nb-fg shrink-0" />
+							)}
+							<div>
+								<p className="font-heading text-xs font-extrabold text-nb-fg">
+									{isPublic ? "Public Bookmark" : "Private Bookmark"}
+								</p>
+								<p className="text-[11px] text-nb-fg-muted">
+									{isPublic
+										? "Tampil di showcase publik halaman utama"
+										: "Hanya terlihat untuk akun Anda"}
+								</p>
+							</div>
+						</div>
+						<NbSwitch
+							checked={isPublic}
+							onChange={setIsPublic}
+							ariaLabel="Toggle visibilitas bookmark"
+						/>
 					</div>
 
-					<div className="flex gap-2 m-3 justify-end">
-						<button
-							onClick={onClose}
-							className="px-4 py-2 rounded-lg bg-gray-700 text-gray-200 hover:bg-gray-600 transition-colors">
-							Cancel
-						</button>
-						<Button type="submit" onClick={handleSave}>
-							Save
-						</Button>
+					<div className="flex items-center justify-end gap-2.5 pt-3 border-t-2 border-nb-border">
+						<NbButton
+							type="button"
+							variant="secondary"
+							size="md"
+							onClick={onClose}>
+							Batal
+						</NbButton>
+						<NbButton
+							type="submit"
+							variant="primary"
+							size="md"
+							disabled={update.isPending}>
+							<Save className="w-4 h-4" />
+							<span>{update.isPending ? "Menyimpan..." : "Simpan"}</span>
+						</NbButton>
 					</div>
-				</div>
-			</motion.div>
+				</form>
+			</div>
 		</div>
 	);
 

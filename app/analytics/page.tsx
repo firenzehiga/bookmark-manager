@@ -1,22 +1,33 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { motion } from "framer-motion";
 import Link from "next/link";
+import { motion } from "framer-motion";
+import {
+	BarChart3,
+	Bookmark,
+	Tag,
+	Calendar,
+	TrendingUp,
+	ArrowLeft,
+	Globe,
+} from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/lib/supabaseClient";
 import { ProtectedRoute } from "@/components/layout/ProtectedRoute";
-import {
-	ChartBarIcon,
-	BookmarkIcon,
-	TagIcon,
-	CalendarIcon,
-	ArrowTrendingUpIcon,
-} from "@heroicons/react/24/outline";
-import { ArrowLeftCircleIcon } from "lucide-react";
 import { AnalyticsData } from "@/types/analytics";
-
+import { BOOKMARK_CATEGORIES } from "@/types/bookmark";
+import { CategoryBadge } from "@/components/ui/NeubrutalUI";
 import AnalyticSkeleton from "@/components/shared/skeleton/AnalyticSkeleton";
+
+const BAR_PALETTE = [
+	"#00D2FF",
+	"#7E30E1",
+	"#FFDC60",
+	"#4ADE80",
+	"#FFA2D2",
+	"#FF4B13",
+];
 
 export default function AnalyticsPage() {
 	const { user } = useAuth();
@@ -33,7 +44,6 @@ export default function AnalyticsPage() {
 		try {
 			setLoading(true);
 
-			// Get total bookmarks
 			const { data: allBookmarks, error: totalError } = await supabase
 				.from("bookmarks")
 				.select("*")
@@ -41,7 +51,6 @@ export default function AnalyticsPage() {
 
 			if (totalError) throw totalError;
 
-			// Get bookmarks this month
 			const currentMonth = new Date();
 			currentMonth.setDate(1);
 			const { data: monthlyBookmarks, error: monthlyError } = await supabase
@@ -52,7 +61,6 @@ export default function AnalyticsPage() {
 
 			if (monthlyError) throw monthlyError;
 
-			// Process tags
 			const tagCounts: { [key: string]: number } = {};
 			allBookmarks?.forEach((bookmark) => {
 				bookmark.tags?.forEach((tag: string) => {
@@ -65,7 +73,6 @@ export default function AnalyticsPage() {
 				.sort((a, b) => b.count - a.count)
 				.slice(0, 5);
 
-			// Monthly stats (last 6 months)
 			const monthlyStats = [];
 			for (let i = 5; i >= 0; i--) {
 				const date = new Date();
@@ -83,13 +90,12 @@ export default function AnalyticsPage() {
 				monthlyStats.push({
 					month: date.toLocaleDateString("id-ID", {
 						month: "short",
-						year: "numeric",
+						year: "2-digit",
 					}),
 					count: monthData?.length || 0,
 				});
 			}
 
-			// Process domains
 			const domainCounts: { [key: string]: number } = {};
 			allBookmarks?.forEach((bookmark) => {
 				try {
@@ -120,491 +126,308 @@ export default function AnalyticsPage() {
 		}
 	};
 
+	const monthlyMax = analytics
+		? Math.max(1, ...analytics.monthlyStats.map((m) => m.count))
+		: 1;
+	const avgPerMonth =
+		analytics && analytics.monthlyStats.length > 0
+			? Math.round(
+					analytics.monthlyStats.reduce((acc, curr) => acc + curr.count, 0) /
+						analytics.monthlyStats.length
+			  )
+			: 0;
+
 	return (
 		<ProtectedRoute>
-			<div className="max-w-7xl mx-auto px-4 py-8">
-				<div className="fixed inset-0 bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900 -z-10" />
-				<div className="fixed inset-0 bg-[url('/grid.svg')] bg-center [mask-image:linear-gradient(180deg,white,rgba(255,255,255,0))] -z-10" />
-				<motion.div
-					initial={{ opacity: 0, y: -20 }}
-					animate={{ opacity: 1, y: 0 }}
-					transition={{ duration: 0.6, ease: "easeOut" }}
-					className="text-center mb-8">
-					<h2 className="text-3xl font-bold text-white mb-2">
-						Analytics Dashboard
-					</h2>
-					<p className="text-gray-400">
-						Monitoring penggunaan bookmark Anda dengan diagram dan statistik
-					</p>
-				</motion.div>
-
-				<motion.div
-					initial={{ opacity: 0, y: -20 }}
-					animate={{ opacity: 1, y: 0 }}
-					transition={{ duration: 0.5, delay: 0.2 }}>
-					<div className="glass-dark rounded-2xl p-6 mb-8 border border-gray-700/50">
-						<div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-							<div className="flex items-center gap-4">
-								<div className="p-3 bg-indigo-600/20 rounded-2xl border border-indigo-500/30">
-									<ChartBarIcon className="w-8 h-8 text-indigo-400" />
-								</div>
-								<div>
-									<h1 className="text-3xl font-bold bg-gradient-to-r from-indigo-400 to-purple-400 bg-clip-text text-transparent">
-										Analytics Dashboard
-									</h1>
-									<p className="text-gray-400 mt-1">
-										Lihat statistik penggunaan bookmark Anda
-									</p>
-								</div>
-							</div>
-
-							<div className="flex gap-3">
-								<Link
-									href="/bookmarks"
-									className="flex items-center gap-2 px-4 py-2 bg-gray-700/50 text-gray-300 rounded-xl hover:bg-gray-600/50 transition-all">
-									<ArrowLeftCircleIcon className="w-5 h-5" />
-									Kembali
-								</Link>
-							</div>
+			<div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-20 pb-10 space-y-6">
+				{/* Header */}
+				<header className="nb-card p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+					<div className="flex items-start gap-4">
+						<div className="w-12 h-12 rounded-xl border-2 border-nb-border bg-nb-pink text-nb-ink flex items-center justify-center nb-shadow-sm shrink-0">
+							<BarChart3 className="w-6 h-6" />
+						</div>
+						<div>
+							<h1 className="font-heading text-2xl sm:text-3xl font-extrabold text-nb-fg">
+								Analytics Dashboard
+							</h1>
+							<p className="text-sm text-nb-fg-muted mt-0.5">
+								Statistik tren penyimpanan, kategori teratas, dan domain favorit
+								Anda.
+							</p>
 						</div>
 					</div>
-				</motion.div>
+
+					<Link
+						href="/bookmarks"
+						className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full border-2 border-nb-border bg-nb-surface text-nb-fg font-heading text-xs font-bold nb-shadow-sm nb-press-sm self-start sm:self-auto">
+						<ArrowLeft className="w-3.5 h-3.5" />
+						<span>Kembali ke Bookmarks</span>
+					</Link>
+				</header>
 
 				{loading ? (
 					<AnalyticSkeleton />
 				) : analytics ? (
-					<div className="space-y-8">
-						{/* Stats Cards */}
-						<div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-							<motion.div
-								initial={{ opacity: 0, y: 20 }}
-								animate={{ opacity: 1, y: 0 }}
-								className="glass-dark rounded-2xl p-6 border border-gray-700/50">
-								<div className="flex items-center gap-4">
-									<div className="p-3 bg-blue-500/20 rounded-xl">
-										<BookmarkIcon className="w-6 h-6 text-blue-400" />
-									</div>
+					<div className="space-y-6">
+						{/* 4 KPI Cards */}
+						<section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+							<div className="nb-card p-5 space-y-3">
+								<div className="flex items-center justify-between">
+									<span className="font-heading text-xs font-extrabold uppercase tracking-wider text-nb-fg-muted">
+										Total Bookmarks
+									</span>
+									<span className="w-9 h-9 rounded-xl border-2 border-nb-border bg-nb-primary text-nb-ink inline-flex items-center justify-center nb-shadow-sm">
+										<Bookmark className="w-4 h-4" />
+									</span>
+								</div>
+								<p className="font-heading text-4xl font-extrabold text-nb-fg tabular-nums-mono">
+									{analytics.totalBookmarks}
+								</p>
+								<p className="font-mono text-[11px] text-nb-fg-muted">
+									Seluruh koleksi tersimpan
+								</p>
+							</div>
+
+							<div className="nb-card p-5 space-y-3">
+								<div className="flex items-center justify-between">
+									<span className="font-heading text-xs font-extrabold uppercase tracking-wider text-nb-fg-muted">
+										Bulan Ini
+									</span>
+									<span className="w-9 h-9 rounded-xl border-2 border-nb-border bg-nb-mint text-nb-ink inline-flex items-center justify-center nb-shadow-sm">
+										<Calendar className="w-4 h-4" />
+									</span>
+								</div>
+								<p className="font-heading text-4xl font-extrabold text-nb-fg tabular-nums-mono">
+									{analytics.bookmarksThisMonth}
+								</p>
+								<p className="font-mono text-[11px] text-nb-fg-muted">
+									Link baru bulan berjalan
+								</p>
+							</div>
+
+							<div className="nb-card p-5 space-y-3">
+								<div className="flex items-center justify-between">
+									<span className="font-heading text-xs font-extrabold uppercase tracking-wider text-nb-fg-muted">
+										Kategori Aktif
+									</span>
+									<span className="w-9 h-9 rounded-xl border-2 border-nb-border bg-nb-secondary text-nb-ink inline-flex items-center justify-center nb-shadow-sm">
+										<Tag className="w-4 h-4" />
+									</span>
+								</div>
+								<p className="font-heading text-4xl font-extrabold text-nb-fg tabular-nums-mono">
+									{analytics.topTags.length}
+								</p>
+								<p className="font-mono text-[11px] text-nb-fg-muted">
+									Tag paling sering dipakai
+								</p>
+							</div>
+
+							<div className="nb-card p-5 space-y-3">
+								<div className="flex items-center justify-between">
+									<span className="font-heading text-xs font-extrabold uppercase tracking-wider text-nb-fg-muted">
+										Rata-rata / Bulan
+									</span>
+									<span className="w-9 h-9 rounded-xl border-2 border-nb-border bg-nb-pink text-nb-ink inline-flex items-center justify-center nb-shadow-sm">
+										<TrendingUp className="w-4 h-4" />
+									</span>
+								</div>
+								<p className="font-heading text-4xl font-extrabold text-nb-fg tabular-nums-mono">
+									{avgPerMonth}
+								</p>
+								<p className="font-mono text-[11px] text-nb-fg-muted">
+									6 bulan terakhir
+								</p>
+							</div>
+						</section>
+
+						{/* Charts Row */}
+						<section className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+							{/* 6-Month Solid Neubrutalist Vertical Bar Chart */}
+							<div className="nb-card p-6 flex flex-col">
+								<div className="flex items-center justify-between mb-6">
 									<div>
-										<p className="text-gray-400 text-sm font-medium">
-											Total Bookmarks
-										</p>
-										<p className="text-2xl font-bold text-white">
-											{analytics.totalBookmarks}
+										<h2 className="font-heading text-lg font-extrabold text-nb-fg">
+											Aktivitas 6 Bulan Terakhir
+										</h2>
+										<p className="text-xs text-nb-fg-muted">
+											Jumlah bookmark ditambahkan per bulan
 										</p>
 									</div>
+									<span className="px-2.5 py-1 rounded-full border-2 border-nb-border bg-nb-surface-mid font-mono text-xs font-bold text-nb-fg tabular-nums-mono">
+										Total:{" "}
+										{analytics.monthlyStats.reduce((a, b) => a + b.count, 0)}
+									</span>
 								</div>
-							</motion.div>
 
-							<motion.div
-								initial={{ opacity: 0, y: 20 }}
-								animate={{ opacity: 1, y: 0 }}
-								transition={{ delay: 0.1 }}
-								className="glass-dark rounded-2xl p-6 border border-gray-700/50">
-								<div className="flex items-center gap-4">
-									<div className="p-3 bg-green-500/20 rounded-xl">
-										<CalendarIcon className="w-6 h-6 text-green-400" />
-									</div>
-									<div>
-										<p className="text-gray-400 text-sm font-medium">
-											Bulan Ini
-										</p>
-										<p className="text-2xl font-bold text-white">
-											{analytics.bookmarksThisMonth}
-										</p>
-									</div>
-								</div>
-							</motion.div>
-
-							<motion.div
-								initial={{ opacity: 0, y: 20 }}
-								animate={{ opacity: 1, y: 0 }}
-								transition={{ delay: 0.2 }}
-								className="glass-dark rounded-2xl p-6 border border-gray-700/50">
-								<div className="flex items-center gap-4">
-									<div className="p-3 bg-purple-500/20 rounded-xl">
-										<TagIcon className="w-6 h-6 text-purple-400" />
-									</div>
-									<div>
-										<p className="text-gray-400 text-sm font-medium">
-											Total Tags
-										</p>
-										<p className="text-2xl font-bold text-white">
-											{analytics.topTags.length}
-										</p>
-									</div>
-								</div>
-							</motion.div>
-
-							<motion.div
-								initial={{ opacity: 0, y: 20 }}
-								animate={{ opacity: 1, y: 0 }}
-								transition={{ delay: 0.3 }}
-								className="glass-dark rounded-2xl p-6 border border-gray-700/50">
-								<div className="flex items-center gap-4">
-									<div className="p-3 bg-yellow-500/20 rounded-xl">
-										<ArrowTrendingUpIcon className="w-6 h-6 text-yellow-400" />
-									</div>
-									<div>
-										<p className="text-gray-400 text-sm font-medium">
-											Rata-rata/Bulan
-										</p>
-										<p className="text-2xl font-bold text-white">
-											{Math.round(
-												analytics.monthlyStats.reduce(
-													(acc, curr) => acc + curr.count,
-													0,
-												) / analytics.monthlyStats.length,
-											)}
-										</p>
-									</div>
-								</div>
-							</motion.div>
-						</div>
-
-						{/* Charts */}
-						<div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-							{/* Monthly Stats - Donut Chart Style */}
-							<motion.div
-								initial={{ opacity: 0, y: 20 }}
-								animate={{ opacity: 1, y: 0 }}
-								transition={{ delay: 0.4 }}
-								className="glass-dark rounded-2xl p-6 border border-gray-700/50">
-								<h3 className="text-xl font-semibold mb-6 text-white">
-									Bookmark per Bulan
-								</h3>
-								<div className="relative flex items-center justify-center">
-									{/* Donut Chart */}
-									<div className="relative w-48 h-48">
-										<svg
-											className="w-48 h-48 transform -rotate-90"
-											viewBox="0 0 100 100">
-											{analytics.monthlyStats.map((stat, index) => {
-												const total = analytics.monthlyStats.reduce(
-													(acc, curr) => acc + curr.count,
-													0,
-												);
-												const percentage =
-													total > 0 ? (stat.count / total) * 100 : 0;
-												const strokeDasharray = `${percentage} ${
-													100 - percentage
-												}`;
-												const strokeDashoffset = analytics.monthlyStats
-													.slice(0, index)
-													.reduce(
-														(acc, curr) =>
-															acc +
-															(total > 0 ? (curr.count / total) * 100 : 0),
-														0,
-													);
-
-												const colors = [
-													"stroke-blue-500",
-													"stroke-indigo-500",
-													"stroke-purple-500",
-													"stroke-pink-500",
-													"stroke-rose-500",
-													"stroke-orange-500",
-												];
-
-												return (
-													<motion.circle
-														key={index}
-														initial={{ strokeDasharray: "0 100" }}
-														animate={{ strokeDasharray }}
-														transition={{
-															delay: 0.6 + index * 0.2,
-															duration: 1,
-														}}
-														cx="50"
-														cy="50"
-														r="40"
-														fill="none"
-														strokeWidth="8"
-														className={`${
-															colors[index % colors.length]
-														} opacity-80`}
-														style={{
-															strokeDashoffset: `-${strokeDashoffset}`,
-														}}
-													/>
-												);
-											})}
-										</svg>
-										<div className="absolute inset-0 flex items-center justify-center">
-											<div className="text-center">
-												<div className="text-2xl font-bold text-white">
-													{analytics.monthlyStats.reduce(
-														(acc, curr) => acc + curr.count,
-														0,
-													)}
-												</div>
-												<div className="text-sm text-gray-400">Total</div>
-											</div>
-										</div>
-									</div>
-									{/* Legend */}
-									<div className="ml-8 space-y-2">
-										{analytics.monthlyStats.map((stat, index) => {
-											const colors = [
-												"bg-blue-500",
-												"bg-indigo-500",
-												"bg-purple-500",
-												"bg-pink-500",
-												"bg-rose-500",
-												"bg-orange-500",
-											];
-											return (
-												<motion.div
-													key={index}
-													initial={{ opacity: 0, x: 20 }}
-													animate={{ opacity: 1, x: 0 }}
-													transition={{ delay: 0.8 + index * 0.1 }}
-													className="flex items-center gap-3">
-													<div
-														className={`w-3 h-3 rounded-full ${
-															colors[index % colors.length]
-														}`}
-													/>
-													<span className="text-sm text-gray-300 font-medium min-w-0">
-														{stat.month}
-													</span>
-													<span className="text-sm font-bold text-white ml-auto">
-														{stat.count}
-													</span>
-												</motion.div>
-											);
-										})}
-									</div>
-								</div>
-							</motion.div>
-
-							{/* Top Tags - Hexagon Style */}
-							<motion.div
-								initial={{ opacity: 0, y: 20 }}
-								animate={{ opacity: 1, y: 0 }}
-								transition={{ delay: 0.5 }}
-								className="glass-dark rounded-2xl p-6 border border-gray-700/50">
-								<h3 className="text-xl font-semibold mb-6 text-white">
-									Top Tags
-								</h3>
-								<div className="space-y-6">
-									{analytics.topTags.map((tag, index) => {
-										const maxCount = Math.max(
-											...analytics.topTags.map((t) => t.count),
+								<div className="flex-1 flex items-end gap-3 sm:gap-4 h-56 pt-6 pb-2 px-2 rounded-xl border-2 border-nb-border bg-nb-surface-mid">
+									{analytics.monthlyStats.map((stat, idx) => {
+										const pct = Math.max(
+											8,
+											Math.round((stat.count / monthlyMax) * 100)
 										);
-										const size = 40 + (tag.count / maxCount) * 40; // Size between 40-80px
-										const colors = [
-											"from-purple-500 to-pink-500",
-											"from-blue-500 to-cyan-500",
-											"from-green-500 to-emerald-500",
-											"from-yellow-500 to-orange-500",
-											"from-red-500 to-rose-500",
-										];
-
 										return (
-											<motion.div
-												key={index}
-												initial={{ opacity: 0, scale: 0 }}
-												animate={{ opacity: 1, scale: 1 }}
-												transition={{
-													delay: 0.8 + index * 0.2,
-													type: "spring",
-												}}
-												className="flex items-center gap-6">
-												{/* Hexagon */}
-												<div
-													className="relative"
-													style={{ width: size, height: size }}>
-													<div
-														className={`absolute inset-0 bg-gradient-to-br ${
-															colors[index % colors.length]
-														} rounded-xl transform rotate-45 opacity-20`}
-														style={{ width: size, height: size }}
-													/>
-													<div
-														className={`absolute inset-0 bg-gradient-to-br ${
-															colors[index % colors.length]
-														} rounded-lg opacity-60`}
-														style={{
-															width: size * 0.8,
-															height: size * 0.8,
-															top: size * 0.1,
-															left: size * 0.1,
-														}}
-													/>
-													<div className="absolute inset-0 flex items-center justify-center">
-														<span className="text-white font-bold text-lg">
-															{tag.count}
-														</span>
-													</div>
-												</div>
-
-												{/* Tag Info */}
-												<div className="flex-1">
-													<div className="text-white font-semibold text-lg mb-1">
-														{tag.tag}
-													</div>
-													<div className="flex items-center gap-2">
-														<div className="flex-1 bg-gray-800/50 rounded-full h-2 overflow-hidden">
-															<motion.div
-																initial={{ width: 0 }}
-																animate={{
-																	width: `${(tag.count / maxCount) * 100}%`,
-																}}
-																transition={{
-																	delay: 1 + index * 0.1,
-																	duration: 0.8,
-																}}
-																className={`bg-gradient-to-r ${
-																	colors[index % colors.length]
-																} h-full rounded-full`}
-															/>
-														</div>
-														<span className="text-sm text-gray-400 font-medium min-w-0">
-															{((tag.count / maxCount) * 100).toFixed(0)}%
-														</span>
-													</div>
-												</div>
-											</motion.div>
+											<div
+												key={stat.month}
+												className="flex-1 h-full flex flex-col items-center justify-end gap-2">
+												<span className="font-mono text-xs font-bold text-nb-fg tabular-nums-mono">
+													{stat.count}
+												</span>
+												<motion.div
+													initial={{ height: "0%" }}
+													animate={{ height: `${pct}%` }}
+													transition={{
+														duration: 0.45,
+														delay: idx * 0.06,
+														ease: [0.22, 1, 0.36, 1],
+													}}
+													style={{
+														backgroundColor:
+															BAR_PALETTE[idx % BAR_PALETTE.length],
+													}}
+													className="w-full max-w-[44px] rounded-t-lg border-2 border-nb-border nb-shadow-sm"
+												/>
+												<span className="font-mono text-[10px] font-bold text-nb-fg-muted truncate">
+													{stat.month}
+												</span>
+											</div>
 										);
 									})}
 								</div>
-							</motion.div>
-						</div>
+							</div>
 
-						{/* Top Domains - Bar Chart */}
-						<motion.div
-							initial={{ opacity: 0, y: 20 }}
-							animate={{ opacity: 1, y: 0 }}
-							transition={{ delay: 0.6 }}
-							className="glass-dark rounded-2xl p-6 border border-gray-700/50">
-							<h3 className="text-xl font-semibold mb-6 text-white">
-								Domain yang Sering Disimpan
-							</h3>
-							<div className="space-y-4">
-								{analytics.topDomains.map((domain, index) => {
-									const maxCount = Math.max(
-										...analytics.topDomains.map((d) => d.count),
-									);
-									const percentage =
-										maxCount > 0 ? (domain.count / maxCount) * 100 : 0;
+							{/* Top Tags Horizontal Progress Bars */}
+							<div className="nb-card p-6 flex flex-col">
+								<div className="mb-6">
+									<h2 className="font-heading text-lg font-extrabold text-nb-fg">
+										Top Kategori &amp; Tags
+									</h2>
+									<p className="text-xs text-nb-fg-muted">
+										Distribusi 5 tag paling dominan di koleksi Anda
+									</p>
+								</div>
 
-									const colors = [
-										"from-cyan-500 to-blue-500",
-										"from-blue-500 to-indigo-500",
-										"from-indigo-500 to-purple-500",
-										"from-purple-500 to-pink-500",
-										"from-pink-500 to-rose-500",
-										"from-rose-500 to-orange-500",
-										"from-orange-500 to-yellow-500",
-										"from-yellow-500 to-green-500",
-									];
+								{analytics.topTags.length === 0 ? (
+									<div className="flex-1 flex items-center justify-center text-sm text-nb-fg-muted py-10">
+										Belum ada tag yang digunakan.
+									</div>
+								) : (
+									<div className="space-y-4">
+										{analytics.topTags.map((tag, idx) => {
+											const maxCount = Math.max(
+												1,
+												...analytics.topTags.map((t) => t.count)
+											);
+											const pct = Math.round((tag.count / maxCount) * 100);
+											const catInfo = BOOKMARK_CATEGORIES.find(
+												(c) => c.id === tag.tag
+											);
+											const fill =
+												catInfo?.barColor ||
+												BAR_PALETTE[idx % BAR_PALETTE.length];
 
-									return (
-										<motion.div
-											key={index}
-											initial={{ opacity: 0, x: -20 }}
-											animate={{ opacity: 1, x: 0 }}
-											transition={{ delay: 0.8 + index * 0.1, duration: 0.6 }}
-											className="flex items-center gap-4 group hover:bg-gray-800/30 p-3 rounded-xl transition-all">
-											{/* Rank Badge */}
-											<div className="flex-shrink-0">
-												<div
-													className={`w-8 h-8 bg-gradient-to-br ${
-														colors[index % colors.length]
-													} rounded-full flex items-center justify-center text-white font-bold text-sm shadow-lg`}>
-													{index + 1}
+											return (
+												<div key={tag.tag} className="space-y-2">
+													<div className="flex items-center justify-between gap-2">
+														<CategoryBadge tagId={tag.tag} size="xs" />
+														<span className="font-mono text-xs font-bold text-nb-fg tabular-nums-mono">
+															{tag.count} link ({pct}%)
+														</span>
+													</div>
+													<div className="w-full h-4 rounded-full border-2 border-nb-border bg-nb-surface-mid overflow-hidden">
+														<motion.div
+															initial={{ width: "0%" }}
+															animate={{ width: `${pct}%` }}
+															transition={{
+																duration: 0.45,
+																delay: idx * 0.06,
+																ease: [0.22, 1, 0.36, 1],
+															}}
+															style={{
+																backgroundColor: fill,
+															}}
+															className="h-full border-r-2 border-nb-border"
+														/>
+													</div>
 												</div>
-											</div>
-
-											{/* Domain Info */}
-											<div className="flex-1 min-w-0">
-												<div className="flex items-center justify-between mb-2">
-													<span className="text-white font-semibold truncate group-hover:text-cyan-300 transition-colors">
-														{domain.domain}
-													</span>
-													<span className="text-sm text-gray-400 font-medium ml-2">
-														{domain.count} bookmark
-														{domain.count > 1 ? "s" : ""}
-													</span>
-												</div>
-												{/* Progress Bar */}
-												<div className="w-full bg-gray-800/50 rounded-full h-2 overflow-hidden">
-													<motion.div
-														initial={{ width: 0 }}
-														animate={{ width: `${percentage}%` }}
-														transition={{
-															delay: 1 + index * 0.1,
-															duration: 0.8,
-															ease: "easeOut",
-														}}
-														className={`bg-gradient-to-r ${
-															colors[index % colors.length]
-														} h-full rounded-full shadow-sm`}
-													/>
-												</div>
-											</div>
-
-											{/* Percentage */}
-											<div className="flex-shrink-0 text-right">
-												<motion.span
-													initial={{ opacity: 0 }}
-													animate={{ opacity: 1 }}
-													transition={{ delay: 1.2 + index * 0.1 }}
-													className="text-sm font-bold text-gray-300">
-													{percentage.toFixed(0)}%
-												</motion.span>
-											</div>
-										</motion.div>
-									);
-								})}
-
-								{analytics.topDomains.length === 0 && (
-									<div className="text-center py-8 text-gray-400">
-										<div className="w-16 h-16 bg-gray-700/50 rounded-full flex items-center justify-center mx-auto mb-3">
-											<svg
-												className="w-8 h-8"
-												fill="none"
-												stroke="currentColor"
-												viewBox="0 0 24 24">
-												<path
-													strokeLinecap="round"
-													strokeLinejoin="round"
-													strokeWidth="2"
-													d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9v-9m0-9v9"
-												/>
-											</svg>
-										</div>
-										<p>Belum ada bookmark tersimpan</p>
+											);
+										})}
 									</div>
 								)}
 							</div>
+						</section>
 
-							{/* Summary */}
-							{analytics.topDomains.length > 0 && (
-								<div className="mt-6 pt-4 border-t border-gray-700/50">
-									<div className="flex justify-between items-center text-sm">
-										<div className="text-gray-400">
-											Total Domain:{" "}
-											<span className="text-white font-semibold">
-												{analytics.topDomains.length}
-											</span>
-										</div>
-										<div className="text-gray-400">
-											Domain Teratas:{" "}
-											<span className="text-white font-semibold">
-												{analytics.topDomains[0]?.domain || "-"}
-											</span>
-										</div>
-									</div>
+						{/* Top 8 Domains Rank Tiles */}
+						<section className="nb-card p-6 space-y-5">
+							<div className="flex flex-wrap items-center justify-between gap-2">
+								<div>
+									<h2 className="font-heading text-lg font-extrabold text-nb-fg">
+										Domain yang Sering Disimpan
+									</h2>
+									<p className="text-xs text-nb-fg-muted">
+										Peringkat sumber website paling aktif di workspace Anda
+									</p>
+								</div>
+								{analytics.topDomains[0] && (
+									<span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border-2 border-nb-border bg-nb-primary text-nb-ink font-mono text-xs font-bold nb-shadow-sm">
+										<Globe className="w-3.5 h-3.5" />
+										<span>Top: {analytics.topDomains[0].domain}</span>
+									</span>
+								)}
+							</div>
+
+							{analytics.topDomains.length === 0 ? (
+								<div className="text-center py-8 text-sm text-nb-fg-muted">
+									Belum ada domain tercatat.
+								</div>
+							) : (
+								<div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+									{analytics.topDomains.map((item, idx) => {
+										const maxDom = Math.max(
+											1,
+											...analytics.topDomains.map((d) => d.count)
+										);
+										const pct = Math.round((item.count / maxDom) * 100);
+										const fill = BAR_PALETTE[idx % BAR_PALETTE.length];
+
+										return (
+											<div
+												key={item.domain}
+												className="p-4 rounded-xl border-2 border-nb-border bg-nb-surface-mid space-y-2.5">
+												<div className="flex items-center justify-between gap-2">
+													<span
+														style={{ backgroundColor: fill }}
+														className="px-2 py-0.5 rounded-md border-2 border-nb-border font-mono text-[11px] font-bold text-nb-ink">
+														#{String(idx + 1).padStart(2, "0")}
+													</span>
+													<span className="font-mono text-xs font-bold text-nb-fg tabular-nums-mono">
+														{item.count} link
+													</span>
+												</div>
+												<p className="font-mono text-xs font-bold text-nb-fg truncate">
+													{item.domain}
+												</p>
+												<div className="w-full h-2.5 rounded-full border-2 border-nb-border bg-nb-surface overflow-hidden">
+													<div
+														style={{
+															width: `${pct}%`,
+															backgroundColor: fill,
+														}}
+														className="h-full"
+													/>
+												</div>
+											</div>
+										);
+									})}
 								</div>
 							)}
-						</motion.div>
+						</section>
 					</div>
 				) : (
-					<div className="text-center text-gray-400 py-12">
-						<ChartBarIcon className="w-16 h-16 text-gray-600 mx-auto mb-4" />
-						<p className="text-lg">Gagal memuat data analytics</p>
+					<div className="nb-card p-10 text-center">
+						<BarChart3 className="w-10 h-10 text-nb-fg-muted mx-auto mb-3" />
+						<p className="font-heading text-base font-bold text-nb-fg">
+							Gagal memuat data analytics
+						</p>
 					</div>
 				)}
 			</div>

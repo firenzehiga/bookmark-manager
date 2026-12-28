@@ -1,14 +1,16 @@
 "use client";
 
 import { useAuth } from "@/contexts/AuthContext";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { motion } from "framer-motion";
+import { Lock } from "lucide-react";
+import { AuthModal } from "@/components/shared/AuthModal";
+import { NbButton } from "@/components/ui/NeubrutalUI";
 
 interface ProtectedRouteProps {
 	children: React.ReactNode;
 	fallback?: React.ReactNode;
-	redirectToHome?: boolean; // Option to redirect to home
+	redirectToHome?: boolean;
 }
 
 export function ProtectedRoute({
@@ -18,31 +20,27 @@ export function ProtectedRoute({
 }: ProtectedRouteProps) {
 	const { user, loading } = useAuth();
 	const router = useRouter();
+	const [showAuthModal, setShowAuthModal] = useState(false);
 
 	useEffect(() => {
 		if (!loading && !user && redirectToHome) {
-			// Immediate redirect to home if no user and redirectToHome is true
 			router.replace("/");
-			return;
 		}
 	}, [loading, user, redirectToHome, router]);
 
-	// Show loading only briefly
 	if (loading) {
 		return (
-			<div className="min-h-screen flex items-center justify-center bg-gradient-to-br  from-slate-900 via-purple-900 to-slate-900">
-				<div className="text-center">
-					<motion.div
-						animate={{ rotate: 360 }}
-						transition={{ duration: 1, repeat: Infinity, ease: "linear" }}
-						className="w-12 h-12 rounded-full border-4 border-indigo-500 border-t-transparent mx-auto mb-4"></motion.div>
-					<p className="text-indigo-200">Memverifikasi sesi...</p>
+			<div className="min-h-[calc(100vh-4rem)] flex items-center justify-center p-6">
+				<div className="nb-card px-8 py-6 flex flex-col items-center gap-4">
+					<div className="w-10 h-10 rounded-full border-4 border-nb-border border-t-nb-primary animate-spin-mechanical" />
+					<p className="font-heading font-bold text-sm text-nb-fg">
+						Memverifikasi sesi...
+					</p>
 				</div>
 			</div>
 		);
 	}
 
-	// If user is not logged in and we're set to redirect, return null while redirecting
 	if (!user && redirectToHome) {
 		return null;
 	}
@@ -50,27 +48,32 @@ export function ProtectedRoute({
 	if (!user) {
 		return (
 			fallback || (
-				<div className="min-h-screen flex items-center justify-center bg-gradient-to-br  from-slate-900 via-purple-900 to-slate-900">
-					<div className="text-center max-w-md mx-auto p-6">
-						<div className="text-6xl mb-4">🔒</div>
-						<h2 className="text-2xl font-bold text-white mb-2">
-							Login Required
-						</h2>
-						<p className="text-gray-400 mb-6">
-							Silakan login untuk mengakses halaman ini dan mengelola bookmark
-							Anda
-						</p>
-						<div className="p-4 bg-gray-800/50 rounded-lg border border-gray-700">
-							<p className="text-sm text-gray-300">
-								Untuk menggunakan Bookmark Manager, Anda perlu:
-							</p>
-							<ul className="text-sm text-gray-400 mt-2 space-y-1 text-left">
-								<li>• Klik tombol &ldquo;Masuk&rdquo; di navbar</li>
-								<li>• Daftar akun baru atau login</li>
-								<li>• Verifikasi email dengan kode yang dikirim</li>
-							</ul>
+				<div className="min-h-[calc(100vh-4rem)] flex items-center justify-center p-6">
+					<div className="nb-modal max-w-md w-full p-8 text-center space-y-5">
+						<div className="w-14 h-14 mx-auto rounded-xl bg-nb-primary text-nb-ink border-2 border-nb-border nb-shadow-sm flex items-center justify-center">
+							<Lock className="w-7 h-7" />
 						</div>
+						<div className="space-y-2">
+							<h2 className="text-2xl font-extrabold text-nb-fg">
+								Login Diperlukan
+							</h2>
+							<p className="text-sm text-nb-muted">
+								Masuk dengan akun Google kamu untuk mengakses workspace dan
+								mengelola koleksi bookmark.
+							</p>
+						</div>
+						<NbButton
+							variant="primary"
+							size="md"
+							onClick={() => setShowAuthModal(true)}
+							className="w-full">
+							Masuk Sekarang
+						</NbButton>
 					</div>
+					<AuthModal
+						isOpen={showAuthModal}
+						onClose={() => setShowAuthModal(false)}
+					/>
 				</div>
 			)
 		);
